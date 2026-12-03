@@ -380,6 +380,10 @@ Rekord. Auf der Karte stehen beide getrennt (`highlightBereiche` in
 letzten Mal“ ruhiger. Leere Bereiche fallen weg. Tour-Highlights (Rad,
 Wandern, Schwimmen) sind immer Rekorde.
 
+Der **Tagesrückblick** darunter zählt Rekorde nach Art getrennt
+(`rueckblickZeilen` in `kraft/logik.js`): „1 neues Top-Gewicht · 1 Wdh-Rekord“.
+Vorher hieß jeder Rekord „Top-Gewicht“, auch ein Wiederholungs-Rekord.
+
 ### 5b. Löschen prüft ALLE Referenzen, nicht nur Sessions
 
 `referenzenVonAktivitaet(state, id)` beantwortet an einer Stelle, wo eine Übung
@@ -532,7 +536,7 @@ sogar: Die Kachel sagte „2 Wanderungen", die Zeile darunter „2 Touren".)
 
 ## Tests
 
-341 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
+342 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
 
 ```
 npm test

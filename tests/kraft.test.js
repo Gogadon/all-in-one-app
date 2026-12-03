@@ -676,3 +676,23 @@ test('Teilen-Karte: leere Bereiche fallen weg, Reihenfolge bleibt', async () => 
   ]);
   assert.deepEqual(gemischt.map(x => x.eintraege.map(e => e.name)), [['Y'], ['X', 'Z']]);
 });
+
+test('Tagesrückblick: Wdh-Rekorde heißen nicht „Top-Gewicht"', async () => {
+  const { rueckblickZeilen } = await import('../js/modules/kraft/logik.js');
+  const h = (art) => ({ name: 'X', art, text: '' });
+  const texte = (o) => rueckblickZeilen(o).map(z => `${z.icon} ${z.text}`);
+
+  // Der Fall von der Karte: ein Top-Gewicht, ein Wdh-Rekord, zwei Steigerungen.
+  assert.deepEqual(texte({ highlights: [h('pr-gewicht'), h('pr-wdh'), h('up'), h('up')], kraftSaetze: 4 }), [
+    '🏆 1 neues Top-Gewicht · 1 Wdh-Rekord',
+    '💪 2 Übungen verbessert',
+    '🏋️ 4 Sätze',
+  ]);
+  // Nur Wdh-Rekorde — vorher stand hier „2 neue Top-Gewichte".
+  assert.deepEqual(texte({ highlights: [h('pr-wdh'), h('pr-wdh')] }), ['🏆 2 Wdh-Rekorde']);
+  assert.deepEqual(texte({ highlights: [h('pr-gewicht'), h('pr-gewicht')] }), ['🏆 2 neue Top-Gewichte']);
+  // Einzahl überall richtig (vorher „1 Sätze").
+  assert.deepEqual(texte({ highlights: [h('up')], kraftSaetze: 1, cardioMin: 25 }),
+    ['💪 1 Übung verbessert', '🏋️ 1 Satz', '🔥 25 Min Cardio']);
+  assert.deepEqual(rueckblickZeilen({}), [], 'nichts → keine Zeilen');
+});
