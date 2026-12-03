@@ -190,7 +190,9 @@ export function rueckblickHtml(r, index, optionen = {}) {
   const typ = karten[i];
   const balken = karten.map((_, n) =>
     `<span class="rb-seg ${n < i ? 'fertig' : n === i ? 'aktiv' : ''}"></span>`).join('');
-  return `<div class="rb-overlay" data-karte="${typ}" role="dialog" aria-label="Jahresrückblick ${r.jahr}">
+  // `einblenden` nur beim Öffnen: Beim Blättern wird das Overlay neu gebaut —
+  // liefe die Einblende-Animation dann jedes Mal, schiene kurz das Dashboard durch.
+  return `<div class="rb-overlay${optionen.einblenden ? ' ein' : ''}" data-karte="${typ}" role="dialog" aria-label="Jahresrückblick ${r.jahr}">
     <div class="rb-segs">${balken}</div>
     <button class="rb-x" data-action="rb.schliessen" aria-label="Rückblick schließen">✕</button>
     <button class="rb-zone links" data-action="rb.zurueck" aria-label="Zurück"></button>

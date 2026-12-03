@@ -278,9 +278,9 @@ const rueckblickEl = document.createElement('div');
 rueckblickEl.id = 'rueckblick';
 document.body.append(rueckblickEl);
 
-function zeigeRueckblick() {
+function zeigeRueckblick({ einblenden = false } = {}) {
   rueckblickEl.innerHTML = rueckblick
-    ? rueckblickHtml(rueckblick.daten, rueckblick.karte, { quizAntwort: rueckblick.quizAntwort })
+    ? rueckblickHtml(rueckblick.daten, rueckblick.karte, { quizAntwort: rueckblick.quizAntwort, einblenden })
     : '';
   document.body.classList.toggle('rb-offen', !!rueckblick);
 }
@@ -291,7 +291,7 @@ function oeffneRueckblick(jahr) {
   // jedem Start wieder vor der Nase haben. Über die Kachel geht er weiter auf.
   merkeRueckblickGesehen(state, jahr);
   speichere().catch(err => console.error('Rückblick-Merker nicht gespeichert:', err));
-  zeigeRueckblick();
+  zeigeRueckblick({ einblenden: true });
 }
 
 // Führt eine Aktion aus und fängt Fehler zentral ab. Viele Aktionen sind
