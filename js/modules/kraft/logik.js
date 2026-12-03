@@ -545,3 +545,32 @@ export function uebungsUebersicht(state) {
     }))
     .sort((x, y) => x.aktivitaet.name.localeCompare(y.aktivitaet.name, 'de'));
 }
+
+/**
+ * Zeilen für den Tagesrückblick der Teilen-Karte.
+ *
+ * Rekorde werden nach Art getrennt gezählt: Vorher hieß jeder Rekord
+ * „neues Top-Gewicht", auch ein Wiederholungs-Rekord — direkt unter dem
+ * Rekorde-Block, der es richtig sagte („Wdh-Rekord").
+ *
+ * @param highlights  Ergebnis von sessionHighlights()
+ * @returns [{ icon, text }]
+ */
+export function rueckblickZeilen({ highlights = [], kraftSaetze = 0, cardioMin = 0 } = {}) {
+  const zahl = (n, eins, viele) => `${n} ${n === 1 ? eins : viele}`;
+  const gewicht = highlights.filter(h => h.art === 'pr-gewicht').length;
+  const wdh = highlights.filter(h => h.art === 'pr-wdh').length;
+  const verbessert = highlights.filter(h => h.art === 'up').length;
+
+  const rekorde = [
+    gewicht ? zahl(gewicht, 'neues Top-Gewicht', 'neue Top-Gewichte') : null,
+    wdh ? zahl(wdh, 'Wdh-Rekord', 'Wdh-Rekorde') : null,
+  ].filter(Boolean);
+
+  const zeilen = [];
+  if (rekorde.length) zeilen.push({ icon: '🏆', text: rekorde.join(' · ') });
+  if (verbessert) zeilen.push({ icon: '💪', text: `${zahl(verbessert, 'Übung', 'Übungen')} verbessert` });
+  if (kraftSaetze) zeilen.push({ icon: '🏋️', text: zahl(kraftSaetze, 'Satz', 'Sätze') });
+  if (cardioMin) zeilen.push({ icon: '🔥', text: `${cardioMin} Min Cardio` });
+  return zeilen;
+}

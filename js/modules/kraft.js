@@ -42,7 +42,7 @@ import { bestaetige, hinweis } from '../ui/components.js';
 
 import {
   MODUL, PROG_DEFAULTS, identVon, prefillEintrag, nurVorschlaege, beruehrt,
-  kannKraftSessionStarten, sessionVolumenErledigt, sessionHighlights,
+  kannKraftSessionStarten, sessionVolumenErledigt, sessionHighlights, rueckblickZeilen,
   fmtSatz, segmentZusammenfassungWerte,
 } from './kraft/logik.js';
 import { distanzZuMeter } from './kraft/eingabe-html.js';
@@ -206,8 +206,6 @@ export function erstelleKraftModul(ctx) {
       }));
 
       // Tagesrückblick: gebündelte Kennzahlen der Session.
-      const prAnzahl = highlightRoh.filter(h => h.art.startsWith('pr')).length;
-      const verbessert = highlightRoh.filter(h => !h.art.startsWith('pr')).length;
       let cardioMin = 0, kraftSaetze = 0;
       for (const seg of s.segmente) {
         if (seg.erledigt !== true) continue;
@@ -222,11 +220,7 @@ export function erstelleKraftModul(ctx) {
           kraftSaetze += seg.eintraege.length;
         }
       }
-      const rueckblick = [];
-      if (prAnzahl > 0) rueckblick.push({ icon: '🏆', text: `${prAnzahl} neue${prAnzahl === 1 ? 's' : ''} Top-Gewicht${prAnzahl === 1 ? '' : 'e'}` });
-      if (verbessert > 0) rueckblick.push({ icon: '💪', text: `${verbessert} Übung${verbessert === 1 ? '' : 'en'} verbessert` });
-      if (kraftSaetze > 0) rueckblick.push({ icon: '🏋️', text: `${kraftSaetze} Sätze` });
-      if (cardioMin > 0) rueckblick.push({ icon: '🔥', text: `${cardioMin} Min Cardio` });
+      const rueckblick = rueckblickZeilen({ highlights: highlightRoh, kraftSaetze, cardioMin });
 
       // Hero-Wert der Karte: normalerweise das Trainingsvolumen. An reinen
       // Cardio-/Ruhetagen (kein gehobenes Gewicht) wäre „0 kg" irreführend —
