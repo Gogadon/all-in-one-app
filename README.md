@@ -370,6 +370,16 @@ steht:
 Bis Oktober 2026 stand sie nur im Heute-Tab des Tages selbst und versteckt im
 Kalender-Tagesblatt.
 
+### 5d. Teilen-Karte: Rekorde und Steigerungen sind zwei Bereiche
+
+🏆 **Rekorde** vergleichen mit der *ganzen* Historie (`eintragPR`), ↑
+**Steigerungen** nur mit dem *letzten Mal* derselben Übung. Nach einer Pause
+ist deshalb jede Rückkehr Richtung altes Gewicht eine Steigerung, aber kein
+Rekord. Auf der Karte stehen beide getrennt (`highlightBereiche` in
+`ui/share.js`): Rekorde betont in der Akzentfarbe, darunter „Steigerungen zum
+letzten Mal“ ruhiger. Leere Bereiche fallen weg. Tour-Highlights (Rad,
+Wandern, Schwimmen) sind immer Rekorde.
+
 ### 5b. Löschen prüft ALLE Referenzen, nicht nur Sessions
 
 `referenzenVonAktivitaet(state, id)` beantwortet an einer Stelle, wo eine Übung
@@ -522,7 +532,7 @@ sogar: Die Kachel sagte „2 Wanderungen", die Zeile darunter „2 Touren".)
 
 ## Tests
 
-339 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
+341 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
 
 ```
 npm test
