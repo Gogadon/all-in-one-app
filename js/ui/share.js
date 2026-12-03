@@ -225,7 +225,84 @@ export function zeichneKarte(daten) {
 
 /** Karte teilen (Web Share API) oder als PNG herunterladen. */
 export async function teileKarte(daten, dateiname = 'training.png') {
-  const canvas = zeichneKarte(daten);
+  return teileBild(zeichneKarte(daten), dateiname, daten.titel);
+}
+
+/**
+ * Jahresrückblick als Story-Bild (Hochformat 9:16, passt in den
+ * WhatsApp-/Instagram-Status). Bekommt fertige Anzeige-Daten aus
+ * rueckblickTeilenDaten(): { jahr, kacheln:[{wert,label}], zeilen:[{label,wert}], typ:{emoji,name} }.
+ */
+export function zeichneRueckblickKarte(d) {
+  const B = 3, breite = 360, hoehe = 640, pad = 26;
+  const akzent = FARBE.akzent, akzentRgb = hexZuRgb(akzent);
+  const c = document.createElement('canvas');
+  c.width = breite * B; c.height = hoehe * B;
+  const x = c.getContext('2d');
+  x.scale(B, B);
+
+  x.fillStyle = FARBE.bg; x.fillRect(0, 0, breite, hoehe);
+  rundRect(x, 10, 10, breite - 20, hoehe - 20, 24);
+  x.fillStyle = FARBE.karte; x.fill();
+  x.save();
+  rundRect(x, 10, 10, breite - 20, hoehe - 20, 24);
+  x.clip();
+  const grad = x.createRadialGradient(breite - 40, 20, 10, breite - 40, 20, 320);
+  grad.addColorStop(0, `rgba(${akzentRgb},0.20)`); grad.addColorStop(1, `rgba(${akzentRgb},0)`);
+  x.fillStyle = grad; x.fillRect(10, 10, breite - 20, 340);
+  x.restore();
+
+  let y = pad + 26;
+  x.fillStyle = akzent; x.font = '600 12px Sora, sans-serif';
+  x.fillText('MEIN TRAININGSJAHR', pad + 4, y);
+  y += 54;
+  x.fillStyle = FARBE.text; x.font = '800 58px "Bricolage Grotesque", sans-serif';
+  x.fillText(String(d.jahr), pad + 2, y);
+  y += 26;
+
+  // Kacheln: 2 × 2 große Zahlen
+  const spalte = (breite - 2 * pad - 10) / 2;
+  d.kacheln.forEach((k, i) => {
+    const kx = pad + (i % 2) * (spalte + 10);
+    const ky = y + Math.floor(i / 2) * 84;
+    rundRect(x, kx, ky, spalte, 74, 14);
+    x.fillStyle = 'rgba(255,255,255,0.05)'; x.fill();
+    x.fillStyle = akzent; x.font = '800 28px "Bricolage Grotesque", sans-serif';
+    x.fillText(kurz(k.wert, 9), kx + 14, ky + 38);
+    x.fillStyle = FARBE.dim; x.font = '500 12px Sora, sans-serif';
+    x.fillText(kurz(k.label, 18), kx + 14, ky + 58);
+  });
+  y += Math.ceil(d.kacheln.length / 2) * 84 + 14;
+
+  // Zeilen: Label links, Wert rechts
+  for (const z of d.zeilen) {
+    linie(x, pad, y, breite - pad, y); y += 24;
+    x.fillStyle = FARBE.dim; x.font = '500 12px Sora, sans-serif';
+    x.fillText(z.label.toUpperCase(), pad + 4, y);
+    x.textAlign = 'right'; x.fillStyle = FARBE.text; x.font = '600 14px Sora, sans-serif';
+    x.fillText(kurz(z.wert, 26), breite - pad - 4, y);
+    x.textAlign = 'left';
+    y += 14;
+  }
+
+  // Trainings-Typ unten, groß
+  const typY = hoehe - 110;
+  linie(x, pad, typY - 26, breite - pad, typY - 26);
+  x.fillStyle = FARBE.dim; x.font = '600 11px Sora, sans-serif';
+  x.fillText('MEIN TRAININGS-TYP', pad + 4, typY - 4);
+  x.fillStyle = FARBE.text; x.font = '800 24px "Bricolage Grotesque", sans-serif';
+  x.fillText(`${d.typ.emoji} ${kurz(d.typ.name, 22)}`, pad + 2, typY + 26);
+
+  const wzY = hoehe - 36;
+  zeichneSignet(x, pad + 14, wzY, 10, akzent);
+  x.globalAlpha = 0.55; x.fillStyle = FARBE.dim; x.font = '600 11px Sora, sans-serif';
+  x.fillText('ALL-IN-ONE', pad + 32, wzY + 4);
+  x.globalAlpha = 1;
+  return c;
+}
+
+/** Ein fertiges Canvas teilen (Web Share API) oder als PNG herunterladen. */
+export async function teileBild(canvas, dateiname, titel) {
   const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
   if (!blob) throw new Error('Bild konnte nicht erzeugt werden.');
   const file = new File([blob], dateiname, { type: 'image/png' });
@@ -233,7 +310,7 @@ export async function teileKarte(daten, dateiname = 'training.png') {
   // Erst Web Share (Handy: WhatsApp, Mail, …)
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: daten.titel });
+      await navigator.share({ files: [file], title: titel });
       return 'geteilt';
     } catch (err) {
       if (err.name === 'AbortError') return 'abgebrochen';

@@ -131,9 +131,11 @@ genauso: Zustand rein, String raus.
 | `js/core/scheiben.js` | Hantelscheiben pro Seite: Ziel − Stange, halbiert, von der schwersten Scheibe abwärts |
 | `js/module-registry.js` | **Alle Module, einmal beschrieben.** Erste Anlaufstelle für ein neues Modul |
 | `js/route.js` | Adresse ⇄ Ansicht (Hash-Routing, reine Logik) |
+| `js/rueckblick.js` | Jahresrückblick („Wrapped"): Saison, Auto-Öffnen, alle Kennzahlen eines Jahres |
 | `js/views/kalender-ansicht.js` | Wochen-Streifen, Monatsraster, Tages-Sheet |
 | `js/views/daten-ansicht.js` | Unterseite „Daten & Backup" |
 | `js/views/session-zeilen.js` | Die Zeile, die Kraft-Verlauf **und** Tages-Sheet teilen |
+| `js/views/rueckblick-ansicht.js` | Die Story-Karten des Jahresrückblicks und die Daten fürs Teilen-Bild |
 | `js/ui/tastatur.js` | Bildschirmtastatur: „Weiter" ins nächste Feld, verdeckte Felder nachführen |
 | `js/modules/kraft.js` | Kraft-Fabrik: Oberflächen-Zustand, Ansichten zusammensetzen, Aktionen |
 | `js/modules/kraft/logik.js` | Die Rechenregeln: Progression, PRs, Verlauf, Prefill |
@@ -370,6 +372,39 @@ steht:
 Bis Oktober 2026 stand sie nur im Heute-Tab des Tages selbst und versteckt im
 Kalender-Tagesblatt.
 
+### 5e. Der Jahresrückblick rechnet nicht selbst
+
+`js/rueckblick.js` stammt im Ablauf aus dem „Gym Wrapped“ der alten
+Trainings-App (Story-Karten, Dezember/Januar). Die Rechenwege von damals sind
+aber **nicht** übernommen. Jede Zahl kommt aus derselben Funktion wie
+anderswo in der App:
+
+- aktive Tage, Kraft-Volumen, Touren-km und -Bahnen: `zeitraumUebersicht(state, 'jahr')`
+  (dieselbe Funktion wie die Wochenstatistik auf dem Dashboard),
+- Rekorde: `eintragPR`, höchstens einer pro Übung und Tag, wie 🏆 auf der Teilen-Karte,
+- „trainiert“: `identVon`. Wer auf die Alternative ausgewichen ist, hat die
+  Alternative trainiert.
+
+Ein Test vergleicht den Rückblick ausdrücklich mit Dashboard und Teilen-Karte.
+Wer hier eigene Zählweisen einbaut, bekommt einen Rückblick, der etwas anderes
+behauptet als der Rest der App.
+
+Der **größte Zuwachs** vergleicht das erste Top-Gewicht des Jahres mit dem
+*besten*, nicht mit dem letzten. Sonst frisst eine Krankheitspause im Herbst
+den Fortschritt vom Frühjahr auf.
+
+**Saison und Auto-Öffnen:** Im Dezember gilt das laufende Jahr, im Januar das
+vergangene. Beim ersten Start in der Saison öffnet sich der Rückblick einmal
+von selbst. Als „gesehen“ gilt er schon beim Öffnen, nicht erst nach der
+letzten Karte (`einstellungen.rueckblickGesehen`). Danach öffnet ihn die
+Kachel auf dem Start-Bildschirm, unter „Daten & Backup“ jederzeit.
+
+**Ebenen:** Die Karte liegt über den Tippflächen (links zurück, rechts
+weiter), lässt Taps aber durch (`pointer-events:none`). Nur ihre Knöpfe
+fangen sie ab. Liegt die Karte darunter, lassen sich Quiz und Teilen nicht
+antippen. Ein `z-index` am Knopf hilft dann nicht, weil er nur innerhalb der
+Karte gilt.
+
 ### 5d. Teilen-Karte: Rekorde und Steigerungen sind zwei Bereiche
 
 🏆 **Rekorde** vergleichen mit der *ganzen* Historie (`eintragPR`), ↑
@@ -536,7 +571,7 @@ sogar: Die Kachel sagte „2 Wanderungen", die Zeile darunter „2 Touren".)
 
 ## Tests
 
-342 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
+356 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
 
 ```
 npm test

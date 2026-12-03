@@ -819,3 +819,66 @@ body.eingabe-aktiv main{padding-bottom:calc(76px + 50vh)}
 .bib-zeile.archiviert .bib-name{color:var(--dim)}
 .bib-zeile.archiviert .knopf{flex:none}
 .sheet-zurueck{display:block;margin:-4px 0 4px;padding:8px 12px 8px 0;text-align:left;font-size:13.5px;color:var(--dim)}
+
+/* ===== Jahresrückblick („Wrapped") =====
+   Vollbild über allem außer Dialogen (z 55: über Navi 40 und Sheet 51,
+   unter Dialog 60 — „Bild gespeichert ✓" muss darüber erscheinen). */
+body.rb-offen{overflow:hidden}
+.rb-overlay{position:fixed;inset:0;z-index:55;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;padding:64px 26px 56px;overflow:hidden;
+  background:radial-gradient(130% 100% at 50% 0%,#241a2e 0%,#15161c 55%,var(--bg) 100%);
+  animation:rbEin .25s ease}
+@keyframes rbEin{from{opacity:0}to{opacity:1}}
+.rb-segs{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:14px;right:14px;
+  display:flex;gap:5px;z-index:3}
+.rb-seg{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.18)}
+.rb-seg.fertig{background:var(--kraft)}
+.rb-seg.aktiv{background:var(--kraft);box-shadow:0 0 8px rgba(205,253,52,.6)}
+.rb-x{position:absolute;top:calc(28px + env(safe-area-inset-top,0px));right:16px;z-index:4;
+  width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:16px}
+/* Tippflächen: links ein Drittel zurück, rechts der Rest weiter. */
+.rb-zone{position:absolute;top:0;bottom:0;z-index:2;background:transparent}
+.rb-zone.links{left:0;width:33%}
+.rb-zone.rechts{right:0;width:67%}
+/* Die Karte liegt ÜBER den Tippflächen, lässt Taps aber durch
+   (pointer-events:none) — nur ihre Knöpfe fangen sie ab. Andersherum
+   (Karte unter den Flächen) lagen auch Quiz- und Teilen-Knopf darunter:
+   Ein z-index am Knopf hilft nicht, er gilt nur innerhalb der Karte. */
+.rb-karte{position:relative;z-index:3;width:100%;max-width:440px;text-align:center;
+  pointer-events:none;animation:rbKarte .35s ease}
+@keyframes rbKarte{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.rb-karte button{pointer-events:auto}
+.rb-kicker{font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--kraft);
+  font-weight:700;margin-bottom:18px}
+.rb-zahl{font-family:var(--font-display);font-weight:800;font-size:88px;line-height:.95;color:#fff;
+  letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.rb-einheit{font-size:30px;color:var(--kraft);margin-left:6px;letter-spacing:0}
+.rb-text{font-family:var(--font-display);font-weight:800;font-size:40px;line-height:1.05;color:#fff;
+  margin:4px 0;overflow-wrap:anywhere}
+.rb-emoji{font-size:64px;line-height:1;margin-bottom:10px}
+.rb-sub{font-size:16px;color:#cfcfd4;line-height:1.5;margin-top:22px}
+.rb-hl{color:var(--kraft)}
+.rb-dim{color:var(--dim)}
+.rb-frage{font-family:var(--font-display);font-weight:800;font-size:28px;line-height:1.15;color:#fff}
+.rb-optionen{display:flex;flex-direction:column;gap:10px;margin-top:24px}
+.rb-option{width:100%;padding:15px 16px;border-radius:var(--r-button);font-size:15px;font-weight:600;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:#fff}
+.rb-option.richtig{background:rgba(205,253,52,.16);border-color:var(--kraft);color:var(--kraft)}
+.rb-option.falsch{border-color:rgba(252,180,75,.7);color:var(--wandern)}
+.rb-option.aus{opacity:.45}
+.rb-liste{display:flex;flex-direction:column;gap:12px;margin-top:6px;text-align:left}
+.rb-zeile{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:17px;
+  color:#fff;padding:12px 14px;border-radius:var(--r-icon);background:rgba(255,255,255,.06)}
+.rb-knoepfe{display:flex;flex-direction:column;gap:10px;margin-top:30px}
+.rb-hinweis{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom,0px));left:0;right:0;
+  text-align:center;font-size:12px;color:rgba(255,255,255,.4)}
+
+/* Kachel auf dem Start-Bildschirm (Dezember/Januar) */
+.rb-kachel{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 14px;padding:15px 16px;
+  border-radius:var(--r-tile);text-align:left;color:var(--text);
+  background:linear-gradient(110deg,#1a1d10,#231a2b 55%,#2a1420);
+  box-shadow:0 0 0 1px rgba(205,253,52,.25),inset 0 0 30px rgba(205,253,52,.05)}
+.rb-kachel-ico{font-size:24px;flex:none}
+.rb-kachel-text{flex:1;display:flex;flex-direction:column;gap:2px;font-size:15px}
+.rb-kachel-text small{color:var(--dim);font-size:12px}
+.rb-kachel-pfeil{color:var(--kraft);font-size:20px;font-weight:700;flex:none}

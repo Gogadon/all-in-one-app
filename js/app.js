@@ -26,6 +26,12 @@ import { installiereTastaturVerhalten } from './ui/tastatur.js';
 import { erledigteSegmentZeilen, sessionNotizHtml } from './views/session-zeilen.js';
 import { datenHtml } from './views/daten-ansicht.js';
 import { kalenderStreifenHtml, kalenderMonatHtml, tagSheetHtml } from './views/kalender-ansicht.js';
+import {
+  jahresRueckblick, rueckblickJahrFuer, sollRueckblickAutomatischOeffnen,
+  merkeRueckblickGesehen, hatRueckblickDaten,
+} from './rueckblick.js';
+import { rueckblickHtml, rueckblickKarten, rueckblickTeilenDaten } from './views/rueckblick-ansicht.js';
+import { zeichneRueckblickKarte, teileBild } from './ui/share.js';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -225,8 +231,68 @@ const actions = {
     await ctx.save(); render();
   },
 
+  // ---- Jahresrückblick ----
+  'rb.oeffnen'(d) { oeffneRueckblick(Number(d.jahr)); },
+  'rb.weiter'() {
+    if (!rueckblick) return;
+    const karten = rueckblickKarten(rueckblick.daten);
+    // Quiz noch offen: der erste Tipp löst auf, erst der zweite blättert.
+    if (karten[rueckblick.karte] === 'quiz' && rueckblick.quizAntwort == null) {
+      rueckblick.quizAntwort = -1;
+    } else if (rueckblick.karte >= karten.length - 1) {
+      rueckblick = null;
+    } else {
+      rueckblick.karte++;
+    }
+    zeigeRueckblick();
+  },
+  'rb.zurueck'() {
+    if (!rueckblick) return;
+    rueckblick.karte = Math.max(0, rueckblick.karte - 1);
+    zeigeRueckblick();
+  },
+  'rb.quiz'(d) {
+    if (!rueckblick) return;
+    rueckblick.quizAntwort = Number(d.i);
+    zeigeRueckblick();
+  },
+  'rb.schliessen'() { rueckblick = null; zeigeRueckblick(); },
+  async 'rb.teilen'() {
+    if (!rueckblick) return;
+    const r = rueckblick.daten;
+    const ergebnis = await teileBild(zeichneRueckblickKarte(rueckblickTeilenDaten(r)),
+      `all-in-one-rueckblick-${r.jahr}.png`, `Mein Trainingsjahr ${r.jahr}`);
+    if (ergebnis === 'heruntergeladen') await hinweis('Bild gespeichert ✓');
+  },
+
   ...module.actions,
 };
+
+// ------------------------------------------------------------
+// Jahresrückblick („Wrapped"): Vollbild über allem, eigener Container —
+// er gehört zu keinem Tab und ändert die Adresse nicht. Die Zahlen rechnet
+// rueckblick.js, die Karten baut views/rueckblick-ansicht.js.
+// ------------------------------------------------------------
+let rueckblick = null;          // { daten, karte, quizAntwort } solange offen
+const rueckblickEl = document.createElement('div');
+rueckblickEl.id = 'rueckblick';
+document.body.append(rueckblickEl);
+
+function zeigeRueckblick() {
+  rueckblickEl.innerHTML = rueckblick
+    ? rueckblickHtml(rueckblick.daten, rueckblick.karte, { quizAntwort: rueckblick.quizAntwort })
+    : '';
+  document.body.classList.toggle('rb-offen', !!rueckblick);
+}
+
+function oeffneRueckblick(jahr) {
+  rueckblick = { daten: jahresRueckblick(state, jahr), karte: 0, quizAntwort: null };
+  // „Gesehen" schon beim Öffnen: Wer ihn wegtippt, will ihn nicht bei
+  // jedem Start wieder vor der Nase haben. Über die Kachel geht er weiter auf.
+  merkeRueckblickGesehen(state, jahr);
+  speichere().catch(err => console.error('Rückblick-Merker nicht gespeichert:', err));
+  zeigeRueckblick();
+}
 
 // Führt eine Aktion aus und fängt Fehler zentral ab. Viele Aktionen sind
 // async (save, Import, Teilen); ohne diesen Wrapper würde ein Fehler dort zu
@@ -540,6 +606,17 @@ function dashboardHtml() {
     </div>`;
   }
 
+  // Jahresrückblick im Dezember und Januar — dieselbe Saison wie in der
+  // alten Trainings-App. Beim ersten Öffnen kommt er von selbst; danach hier.
+  const rbJahr = rueckblickJahrFuer(heuteIso());
+  if (rbJahr != null && hatRueckblickDaten(state, rbJahr)) {
+    html += `<button class="rb-kachel anim" data-action="rb.oeffnen" data-jahr="${rbJahr}">
+      <span class="rb-kachel-ico">✨</span>
+      <span class="rb-kachel-text"><strong>Dein Jahr ${rbJahr}</strong><small>Jahresrückblick ansehen</small></span>
+      <span class="rb-kachel-pfeil">→</span>
+    </button>`;
+  }
+
   // Modul-Kacheln — Reihenfolge, Icon, Label und Statuszeile kommen aus der
   // Registry. Ein neues Modul erscheint hier von allein, statt dass man den
   // Block per Copy-Paste um einen siebten Eintrag erweitert.
@@ -704,6 +781,9 @@ try {
   sichereSnapshot(state);
   wendeRouteAn(location.hash);   // Reload/Lesezeichen landet wieder dort, wo man war
   render();
+  // Dezember/Januar: der Jahresrückblick einmal von selbst, beim ersten Start.
+  const rbAuto = sollRueckblickAutomatischOeffnen(state, heuteIso());
+  if (rbAuto != null) oeffneRueckblick(rbAuto);
 } catch (err) {
   mainInner.innerHTML = `<div class="karte leer"><h2>Da klemmt was.</h2><p class="dim">${esc(err.message)}</p></div>`;
   console.error(err);
