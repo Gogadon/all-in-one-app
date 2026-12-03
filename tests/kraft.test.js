@@ -625,3 +625,54 @@ test('Progressions-Parameter aus einem Backup landen escaped im Feld', async () 
   k.actions['k.einstellungen']({ akt: akt.id });
   assert.ok(!protokoll.sheet.includes('data-pwn="2"'), 'kein Ausbruch aus dem Attribut');
 });
+
+// ============================================================
+// Teilen-Karte: Rekorde und Steigerungen getrennt
+// ============================================================
+
+test('Teilen-Karte: nach einer Pause ist die Rückkehr Richtung altes Gewicht kein Rekord', async () => {
+  const { sessionHighlights } = await import('../js/modules/kraft/logik.js');
+  const { highlightBereiche } = await import('../js/ui/share.js');
+  const state = leererZustand();
+  const curls = addAktivitaet(state, { name: 'Bizeps-Curls', kategorie: 'kraft', messwerte: ['gewicht', 'wdh'] });
+  const bank = addAktivitaet(state, { name: 'Bankdrücken', kategorie: 'kraft', messwerte: ['gewicht', 'wdh'] });
+  // Vor der Krankheit: Curls 20 kg, Bank 80 kg.
+  session(state, '2026-10-01', curls.id, [[20, 10]]);
+  session(state, '2026-10-01', bank.id, [[80, 8]]);
+  // Wiedereinstieg mit 12,5 kg.
+  session(state, '2026-11-20', curls.id, [[12.5, 10]]);
+  session(state, '2026-11-20', bank.id, [[70, 8]]);
+
+  // Heute: Curls 15 kg (mehr als letztes Mal, weit unter 20) und Bank 82,5 (echter Rekord).
+  const heute = neueSession({ datum: '2026-11-27' });
+  const c = addSegment(heute, neuesSegment(curls.id)); c.erledigt = true;
+  addEintrag(c, neuerEintrag({ gewicht: 15, wdh: 10 }));
+  const b = addSegment(heute, neuesSegment(bank.id)); b.erledigt = true;
+  addEintrag(b, neuerEintrag({ gewicht: 82.5, wdh: 6 }));
+  state.sessions.push(heute);
+
+  const roh = sessionHighlights(state, heute);
+  // So wie kraft.js sie an die Karte gibt.
+  const hl = roh.map(h => ({ name: h.name, text: h.text, pr: h.art.startsWith('pr') }));
+  const bereiche = highlightBereiche(hl);
+
+  assert.deepEqual(bereiche.map(x => x.titel), ['REKORDE', 'STEIGERUNGEN ZUM LETZTEN MAL']);
+  assert.deepEqual(bereiche[0].eintraege.map(e => e.name), ['Bankdrücken']);
+  assert.equal(bereiche[0].betont, true);
+  assert.deepEqual(bereiche[1].eintraege.map(e => [e.name, e.text]), [['Bizeps-Curls', '+2,5 kg']]);
+  assert.equal(bereiche[1].betont, false, 'Steigerungen ruhiger als Rekorde');
+});
+
+test('Teilen-Karte: leere Bereiche fallen weg, Reihenfolge bleibt', async () => {
+  const { highlightBereiche } = await import('../js/ui/share.js');
+  assert.deepEqual(highlightBereiche([]), []);
+  assert.deepEqual(highlightBereiche(undefined), []);
+  assert.deepEqual(highlightBereiche([{ name: 'A', text: '+2 Wdh', pr: false }]).map(x => x.titel),
+    ['STEIGERUNGEN ZUM LETZTEN MAL'], 'nur Steigerungen → kein leerer Rekord-Block');
+  assert.deepEqual(highlightBereiche([{ name: 'Längste Tour', text: '42 km', pr: true }]).map(x => x.titel),
+    ['REKORDE'], 'Tour-Rekorde (Rad/Wandern/Schwimmen) landen bei den Rekorden');
+  const gemischt = highlightBereiche([
+    { name: 'X', text: '+1', pr: false }, { name: 'Y', text: 'Wdh-Rekord', pr: true }, { name: 'Z', text: '+2', pr: false },
+  ]);
+  assert.deepEqual(gemischt.map(x => x.eintraege.map(e => e.name)), [['Y'], ['X', 'Z']]);
+});

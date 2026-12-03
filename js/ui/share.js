@@ -37,6 +37,23 @@ function zeichneSignet(x, cx, cy, r, farbe) {
 }
 
 /**
+ * Highlights in zwei Bereiche aufteilen: echte Rekorde (pr) und
+ * Steigerungen zum letzten Mal. Leere Bereiche fallen weg.
+ *
+ * Vorher standen beide gemischt unter „HIGHLIGHTS", nur am 🏆/↑ zu
+ * unterscheiden. Nach einer Pause (krank, Urlaub) war dann jede Rückkehr
+ * Richtung altes Gewicht ein Highlight — 12,5 → 15 kg sah aus wie ein
+ * Erfolg derselben Klasse wie ein neues Top-Gewicht.
+ */
+export function highlightBereiche(highlights) {
+  const liste = highlights ?? [];
+  return [
+    { titel: 'REKORDE', betont: true, eintraege: liste.filter(h => h.pr) },
+    { titel: 'STEIGERUNGEN ZUM LETZTEN MAL', betont: false, eintraege: liste.filter(h => !h.pr) },
+  ].filter(b => b.eintraege.length);
+}
+
+/**
  * Zeichnet eine Session-Karte auf ein Canvas und gibt es zurück.
  * daten: {
  *   titel, datum, volumenText,
@@ -54,7 +71,7 @@ export function zeichneKarte(daten) {
   const akzentRgb = hexZuRgb(akzent);
   // Höhe dynamisch grob schätzen (+38 für die Signet-Zeile unten)
   let h = 200 + daten.zeilen.length * 46
-    + (daten.highlights?.length ? 30 + daten.highlights.length * 26 : 0)
+    + highlightBereiche(daten.highlights).reduce((h, b) => h + 30 + b.eintraege.length * 26, 0)
     + (daten.rueckblick?.length ? 30 + daten.rueckblick.length * 26 : 0)
     + (daten.notiz ? 60 : 0) + 60 + 38;
   const hoehe = h;
@@ -150,18 +167,20 @@ export function zeichneKarte(daten) {
     y += 26;
   }
 
-  // Highlights
-  if (daten.highlights?.length) {
+  // Highlights: Rekorde in der Akzentfarbe, Steigerungen ruhiger darunter.
+  for (const bereich of highlightBereiche(daten.highlights)) {
     y += 6; linie(x, pad, y, breite - pad, y); y += 24;
-    x.fillStyle = akzent; x.font = '600 12px Sora, sans-serif';
-    x.fillText('HIGHLIGHTS', pad + 4, y); y += 24;
-    for (const hl of daten.highlights) {
+    x.fillStyle = bereich.betont ? akzent : FARBE.dim;
+    x.font = '600 12px Sora, sans-serif';
+    x.fillText(bereich.titel, pad + 4, y); y += 24;
+    for (const hl of bereich.eintraege) {
       x.font = '15px Sora, sans-serif';
       x.fillStyle = FARBE.text;
-      const icon = hl.pr ? '🏆 ' : '↑ ';
+      const icon = bereich.betont ? '🏆 ' : '↑ ';
       x.fillText(kurz(icon + hl.name, 30), pad + 4, y);
-      x.fillStyle = akzent; x.textAlign = 'right';
-      x.font = '600 14px Sora, sans-serif';
+      x.fillStyle = bereich.betont ? akzent : FARBE.text;
+      x.textAlign = 'right';
+      x.font = bereich.betont ? '600 14px Sora, sans-serif' : '500 14px Sora, sans-serif';
       x.fillText(hl.text, breite - pad - 6, y);
       x.textAlign = 'left';
       y += 26;
