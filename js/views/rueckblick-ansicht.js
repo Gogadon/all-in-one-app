@@ -27,6 +27,22 @@ export function quizOptionen(r) {
 }
 
 /**
+ * Die meistgemachten Übungen — bei Gleichstand alle gleich häufigen (höchstens
+ * drei, so viele wie das Quiz anbietet). Sonst wäre im Quiz eine Antwort
+ * „falsch", die genauso oft trainiert wurde wie die „richtige".
+ */
+export function lieblingsUebungen(r) {
+  const top = r.topUebungen[0];
+  if (!top) return [];
+  return r.topUebungen.slice(0, 3).filter(u => u.anzahl === top.anzahl);
+}
+
+/** „A", „A und B", „A, B und C" */
+function aufzaehlung(namen) {
+  return namen.length < 2 ? (namen[0] ?? '') : `${namen.slice(0, -1).join(', ')} und ${namen.at(-1)}`;
+}
+
+/**
  * Welche Karten der Rückblick zeigt, in Reihenfolge. Karten ohne Daten
  * fallen weg: kein Rad gefahren → keine Touren-Karte, statt „0 km".
  */
@@ -83,23 +99,26 @@ export function karteInhalt(r, typ, { quizAntwort = null } = {}) {
         <div class="rb-sub">${formatZahl(r.volumen, 0)} kg insgesamt – das ist eine echte Hausnummer.</div>`;
     case 'quiz': {
       const optionen = quizOptionen(r);
-      const richtig = r.topUebungen[0];
+      const sieger = lieblingsUebungen(r);
+      const richtig = new Set(sieger.map(u => u.name));
       const offen = quizAntwort == null;
       const knoepfe = optionen.map((name, i) => {
-        const klasse = offen ? '' : name === richtig.name ? 'richtig' : i === quizAntwort ? 'falsch' : 'aus';
+        const klasse = offen ? '' : richtig.has(name) ? 'richtig' : i === quizAntwort ? 'falsch' : 'aus';
         return `<button class="rb-option ${klasse}" ${offen ? `data-action="rb.quiz" data-i="${i}"` : 'disabled'}>${esc(name)}</button>`;
       }).join('');
       const aufloesung = offen ? ''
-        : `<div class="rb-sub">${quizAntwort >= 0 && optionen[quizAntwort] === richtig.name ? 'Richtig! ' : ''}<b class="rb-hl">${esc(richtig.name)}</b> – ${esc(zaehl(richtig.anzahl, 'Mal', 'Mal'))} trainiert. Die hast du wirklich ins Herz geschlossen.</div>`;
+        : `<div class="rb-sub">${quizAntwort >= 0 && richtig.has(optionen[quizAntwort]) ? 'Richtig! ' : ''}${sieger.length > 1
+          ? `Gleichstand: ${aufzaehlung(sieger.map(u => `<b class="rb-hl">${esc(u.name)}</b>`))} – je ${esc(zaehl(sieger[0].anzahl, 'Mal', 'Mal'))} trainiert.`
+          : `<b class="rb-hl">${esc(sieger[0].name)}</b> – ${esc(zaehl(sieger[0].anzahl, 'Mal', 'Mal'))} trainiert. Die hast du wirklich ins Herz geschlossen.`}</div>`;
       return `<div class="rb-kicker">Quiz</div>
         <div class="rb-frage">Welche Übung hast du am häufigsten gemacht?</div>
         <div class="rb-optionen">${knoepfe}</div>${aufloesung}`;
     }
     case 'lieblingsuebung': {
-      const u = r.topUebungen[0];
-      return `<div class="rb-kicker">Deine Lieblingsübung</div>
-        <div class="rb-text">${esc(u.name)}</div>
-        <div class="rb-sub">${esc(zaehl(u.anzahl, 'Mal', 'Mal'))} trainiert.</div>`;
+      const sieger = lieblingsUebungen(r);
+      return `<div class="rb-kicker">${sieger.length > 1 ? 'Deine Lieblingsübungen' : 'Deine Lieblingsübung'}</div>
+        <div class="rb-text">${aufzaehlung(sieger.map(u => esc(u.name)))}</div>
+        <div class="rb-sub">${sieger.length > 1 ? 'je ' : ''}${esc(zaehl(sieger[0].anzahl, 'Mal', 'Mal'))} trainiert.</div>`;
     }
     case 'zuwachs': {
       const z = r.zuwachs;
@@ -184,7 +203,7 @@ export function rueckblickTeilenDaten(r) {
   if (r.volumen > 0) kacheln.push({ wert: `${tonnen(r.volumen)} t`, label: 'bewegt' });
   if (r.kraftEinheiten) kacheln.push({ wert: formatZahl(r.rekorde, 0), label: 'Rekorde' });
   const zeilen = [];
-  if (r.topUebungen[0]) zeilen.push({ label: 'Lieblingsübung', wert: r.topUebungen[0].name });
+  if (r.topUebungen[0]) zeilen.push({ label: 'Lieblingsübung', wert: aufzaehlung(lieblingsUebungen(r).map(u => u.name)) });
   if (r.zuwachs) zeilen.push({ label: 'Größter Zuwachs', wert: `${r.zuwachs.name} +${formatZahl(r.zuwachs.plus)} kg` });
   if (r.staerksterMonat) zeilen.push({ label: 'Stärkster Monat', wert: r.staerksterMonat.name });
   if (r.laengsteSerie >= 2) zeilen.push({ label: 'Längste Serie', wert: `${r.laengsteSerie} Wochen` });

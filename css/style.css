@@ -825,26 +825,29 @@ body.eingabe-aktiv main{padding-bottom:calc(76px + 50vh)}
    unter Dialog 60 — „Bild gespeichert ✓" muss darüber erscheinen). */
 body.rb-offen{overflow:hidden}
 .rb-overlay{position:fixed;inset:0;z-index:55;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;padding:64px 26px 56px;overflow:hidden;
+  align-items:center;justify-content:center;justify-content:safe center;padding:64px 26px 56px;
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
   background:radial-gradient(130% 100% at 50% 0%,#241a2e 0%,#15161c 55%,var(--bg) 100%);
   animation:rbEin .25s ease}
 @keyframes rbEin{from{opacity:0}to{opacity:1}}
-.rb-segs{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:14px;right:14px;
+.rb-segs{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:14px;right:14px;
   display:flex;gap:5px;z-index:3}
 .rb-seg{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.18)}
 .rb-seg.fertig{background:var(--kraft)}
 .rb-seg.aktiv{background:var(--kraft);box-shadow:0 0 8px rgba(205,253,52,.6)}
-.rb-x{position:absolute;top:calc(28px + env(safe-area-inset-top,0px));right:16px;z-index:4;
+.rb-x{position:fixed;top:calc(28px + env(safe-area-inset-top,0px));right:16px;z-index:4;
   width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:16px}
-/* Tippflächen: links ein Drittel zurück, rechts der Rest weiter. */
-.rb-zone{position:absolute;top:0;bottom:0;z-index:2;background:transparent}
+/* Tippflächen: links ein Drittel zurück, rechts der Rest weiter.
+   Balken, ✕, Flächen und Hinweis sind fixed: Passt eine Karte nicht auf den
+   Bildschirm (kleines Handy, quer), scrollt nur die Karte. */
+.rb-zone{position:fixed;top:0;bottom:0;z-index:2;background:transparent}
 .rb-zone.links{left:0;width:33%}
 .rb-zone.rechts{right:0;width:67%}
 /* Die Karte liegt ÜBER den Tippflächen, lässt Taps aber durch
    (pointer-events:none) — nur ihre Knöpfe fangen sie ab. Andersherum
    (Karte unter den Flächen) lagen auch Quiz- und Teilen-Knopf darunter:
    Ein z-index am Knopf hilft nicht, er gilt nur innerhalb der Karte. */
-.rb-karte{position:relative;z-index:3;width:100%;max-width:440px;text-align:center;
+.rb-karte{position:relative;z-index:3;width:100%;max-width:440px;text-align:center;flex:none;
   pointer-events:none;animation:rbKarte .35s ease}
 @keyframes rbKarte{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .rb-karte button{pointer-events:auto}
@@ -870,7 +873,8 @@ body.rb-offen{overflow:hidden}
 .rb-zeile{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:17px;
   color:#fff;padding:12px 14px;border-radius:var(--r-icon);background:rgba(255,255,255,.06)}
 .rb-knoepfe{display:flex;flex-direction:column;gap:10px;margin-top:30px}
-.rb-hinweis{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom,0px));left:0;right:0;
+.rb-jahre{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.rb-hinweis{position:fixed;bottom:calc(22px + env(safe-area-inset-bottom,0px));left:0;right:0;
   text-align:center;font-size:12px;color:rgba(255,255,255,.4)}
 
 /* Kachel auf dem Start-Bildschirm (Dezember/Januar) */

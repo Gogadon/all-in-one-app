@@ -112,20 +112,7 @@ export function zeichneKarte(daten) {
   x.fillStyle = FARBE.text;
   x.textAlign = 'left';
   const maxTitelBreite = breite - 2 * pad - 8;
-  let titel = String(daten.titel ?? '');
-  let groesse = 30;
-  x.font = `800 ${groesse}px "Bricolage Grotesque", sans-serif`;
-  while (x.measureText(titel).width > maxTitelBreite && groesse > 20) {
-    groesse -= 1;
-    x.font = `800 ${groesse}px "Bricolage Grotesque", sans-serif`;
-  }
-  // Reicht das Verkleinern nicht, sauber kürzen (bei kleinster Größe).
-  if (x.measureText(titel).width > maxTitelBreite) {
-    while (titel.length > 1 && x.measureText(titel + '…').width > maxTitelBreite) {
-      titel = titel.slice(0, -1);
-    }
-    titel = titel.replace(/\s+$/, '') + '…';
-  }
+  const titel = passeText(x, daten.titel, maxTitelBreite, { gewicht: 800, groesse: 30, minGroesse: 20, familie: '"Bricolage Grotesque", sans-serif' });
   x.fillText(titel, pad + 4, y);
   y += 30;
   // Trainingsvolumen als eigene Zeile: Label + Wert nebeneinander
@@ -267,10 +254,10 @@ export function zeichneRueckblickKarte(d) {
     const ky = y + Math.floor(i / 2) * 84;
     rundRect(x, kx, ky, spalte, 74, 14);
     x.fillStyle = 'rgba(255,255,255,0.05)'; x.fill();
-    x.fillStyle = akzent; x.font = '800 28px "Bricolage Grotesque", sans-serif';
-    x.fillText(kurz(k.wert, 9), kx + 14, ky + 38);
-    x.fillStyle = FARBE.dim; x.font = '500 12px Sora, sans-serif';
-    x.fillText(kurz(k.label, 18), kx + 14, ky + 58);
+    x.fillStyle = akzent;
+    x.fillText(passeText(x, k.wert, spalte - 28, { gewicht: 800, groesse: 28, minGroesse: 18, familie: '"Bricolage Grotesque", sans-serif' }), kx + 14, ky + 38);
+    x.fillStyle = FARBE.dim;
+    x.fillText(passeText(x, k.label, spalte - 28, { gewicht: 500, groesse: 12, minGroesse: 10, familie: 'Sora, sans-serif' }), kx + 14, ky + 58);
   });
   y += Math.ceil(d.kacheln.length / 2) * 84 + 14;
 
@@ -278,9 +265,12 @@ export function zeichneRueckblickKarte(d) {
   for (const z of d.zeilen) {
     linie(x, pad, y, breite - pad, y); y += 24;
     x.fillStyle = FARBE.dim; x.font = '500 12px Sora, sans-serif';
-    x.fillText(z.label.toUpperCase(), pad + 4, y);
-    x.textAlign = 'right'; x.fillStyle = FARBE.text; x.font = '600 14px Sora, sans-serif';
-    x.fillText(kurz(z.wert, 26), breite - pad - 4, y);
+    const label = z.label.toUpperCase();
+    x.fillText(label, pad + 4, y);
+    // Platz für den Wert = Zeile minus Label minus Abstand
+    const platz = breite - 2 * pad - 8 - x.measureText(label).width - 14;
+    x.textAlign = 'right'; x.fillStyle = FARBE.text;
+    x.fillText(passeText(x, z.wert, platz, { gewicht: 600, groesse: 14, minGroesse: 11, familie: 'Sora, sans-serif' }), breite - pad - 4, y);
     x.textAlign = 'left';
     y += 14;
   }
@@ -290,8 +280,8 @@ export function zeichneRueckblickKarte(d) {
   linie(x, pad, typY - 26, breite - pad, typY - 26);
   x.fillStyle = FARBE.dim; x.font = '600 11px Sora, sans-serif';
   x.fillText('MEIN TRAININGS-TYP', pad + 4, typY - 4);
-  x.fillStyle = FARBE.text; x.font = '800 24px "Bricolage Grotesque", sans-serif';
-  x.fillText(`${d.typ.emoji} ${kurz(d.typ.name, 22)}`, pad + 2, typY + 26);
+  x.fillStyle = FARBE.text;
+  x.fillText(passeText(x, `${d.typ.emoji} ${d.typ.name}`, breite - 2 * pad - 6, { gewicht: 800, groesse: 24, minGroesse: 18, familie: '"Bricolage Grotesque", sans-serif' }), pad + 2, typY + 26);
 
   const wzY = hoehe - 36;
   zeichneSignet(x, pad + 14, wzY, 10, akzent);
@@ -346,6 +336,24 @@ function linie(x, x1, y1, x2, y2) {
   x.strokeStyle = FARBE.linie; x.lineWidth = 1;
   x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke();
 }
+/**
+ * Text in `maxBreite` einpassen: erst die Schrift schrittweise bis `minGroesse`
+ * verkleinern, reicht das nicht, mit … kürzen. Setzt `x.font` passend und
+ * gibt den zu zeichnenden Text zurück. Misst echte Breiten statt Zeichen zu
+ * zählen — „WWW" ist breiter als „iii".
+ */
+export function passeText(x, text, maxBreite, { gewicht, groesse, minGroesse, familie }) {
+  let t = String(text ?? '');
+  const setze = (g) => { x.font = `${gewicht} ${g}px ${familie}`; };
+  let g = groesse; setze(g);
+  while (x.measureText(t).width > maxBreite && g > minGroesse) setze(--g);
+  if (x.measureText(t).width > maxBreite) {
+    while (t.length > 1 && x.measureText(t + '…').width > maxBreite) t = t.slice(0, -1);
+    t = t.replace(/\s+$/, '') + '…';
+  }
+  return t;
+}
+
 function kurz(s, n) { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 function umbrechen(s, n) {
   const worte = String(s).split(/\s+/); const zeilen = []; let z = '';
