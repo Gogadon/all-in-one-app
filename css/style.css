@@ -827,8 +827,9 @@ body.rb-offen{overflow:hidden}
 .rb-overlay{position:fixed;inset:0;z-index:55;display:flex;flex-direction:column;
   align-items:center;justify-content:center;justify-content:safe center;padding:64px 26px 56px;
   overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
-  background:radial-gradient(130% 100% at 50% 0%,#241a2e 0%,#15161c 55%,var(--bg) 100%);
-  animation:rbEin .25s ease}
+  background:radial-gradient(130% 100% at 50% 0%,#241a2e 0%,#15161c 55%,var(--bg) 100%)}
+/* Nur beim Öffnen einblenden (Klasse „ein"), nicht bei jedem Blättern. */
+.rb-overlay.ein{animation:rbEin .25s ease}
 @keyframes rbEin{from{opacity:0}to{opacity:1}}
 .rb-segs{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:14px;right:14px;
   display:flex;gap:5px;z-index:3}

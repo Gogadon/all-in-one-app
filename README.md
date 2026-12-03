@@ -423,6 +423,11 @@ antippen. Ein `z-index` am Knopf hilft dann nicht, weil er nur innerhalb der
 Karte gilt. Passt eine Karte nicht auf den Bildschirm, scrollt das Overlay;
 Balken, ✕, Tippflächen und Hinweis bleiben `position:fixed` stehen.
 
+**Einblenden nur beim Öffnen:** Das Overlay wird bei jeder Karte neu gebaut.
+Die Einblende-Animation hängt deshalb an der Klasse `ein`, die nur
+`oeffneRueckblick` setzt. Hing sie am Overlay selbst, lief sie bei jedem
+Tippen von 0 los, und für eine Viertelsekunde schien das Dashboard durch.
+
 ### 5d. Teilen-Karte: Rekorde und Steigerungen sind zwei Bereiche
 
 🏆 **Rekorde** vergleichen mit der *ganzen* Historie (`eintragPR`), ↑
@@ -589,7 +594,7 @@ sogar: Die Kachel sagte „2 Wanderungen", die Zeile darunter „2 Touren".)
 
 ## Tests
 
-367 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
+368 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
 
 ```
 npm test

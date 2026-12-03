@@ -464,3 +464,20 @@ test('Teilen-Bild: Zahlen hinter langen Namen sind geschützt (zusatz)', () => {
   assert.equal(z.wert, r.zuwachs.name);
   assert.match(z.zusatz, /^\+[\d,]+ kg$/);
 });
+
+test('Overlay blendet nur beim Öffnen ein, nicht bei jedem Blättern', async () => {
+  // Gemeldet mit Bildschirmaufnahme: Bei jedem Tippen schien kurz das
+  // Dashboard durch. Das Overlay wird pro Karte neu gebaut — hing die
+  // Einblende-Animation am Overlay selbst, lief sie jedes Mal von 0 los.
+  const { state } = manuelsJahr();
+  const r = jahresRueckblick(state, 2026);
+  assert.match(rueckblickHtml(r, 0, { einblenden: true }), /class="rb-overlay ein"/);
+  assert.match(rueckblickHtml(r, 3, {}), /class="rb-overlay"/);
+  assert.match(rueckblickHtml(r, 3, { quizAntwort: 1 }), /class="rb-overlay"/);
+
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../css/style.css', import.meta.url), 'utf8');
+  const basis = css.match(/\.rb-overlay\{[^}]*\}/)[0];
+  assert.doesNotMatch(basis, /animation/, 'keine Animation an .rb-overlay selbst');
+  assert.match(css, /\.rb-overlay\.ein\{[^}]*animation:rbEin/);
+});
