@@ -250,14 +250,15 @@ test('Rückblick-Quiz: Antworten alphabetisch, Auflösung richtig, Namen escaped
   const r = jahresRueckblick(state, 2026);
   const optionen = quizOptionen(r);
   assert.equal(optionen.length, 3);
-  assert.deepEqual(optionen, [...optionen].sort((x, y) => x.localeCompare(y, 'de')));
+  const namen = optionen.map(u => u.name);
+  assert.deepEqual(namen, [...namen].sort((x, y) => x.localeCompare(y, 'de')));
 
   const offen = karteInhalt(r, 'quiz', { quizAntwort: null });
   assert.equal((offen.match(/data-action="rb.quiz"/g) ?? []).length, 3);
   assert.doesNotMatch(offen, /<b>Curls/);
   assert.match(offen, /&lt;b&gt;Curls/);
 
-  const iRichtig = optionen.indexOf(r.topUebungen[0].name);
+  const iRichtig = optionen.findIndex(u => u.id === r.topUebungen[0].id);
   assert.match(karteInhalt(r, 'quiz', { quizAntwort: iRichtig }), /Richtig!/);
   const iFalsch = (iRichtig + 1) % 3;
   const falsch = karteInhalt(r, 'quiz', { quizAntwort: iFalsch });
@@ -356,18 +357,18 @@ test('Quiz: bei Gleichstand ist jede gleich häufige Übung richtig', () => {
   assert.deepEqual(lieblingsUebungen(r).map(u => u.name).sort(), ['Bankdrücken', 'Latzug']);
   const optionen = quizOptionen(r);
   for (const name of ['Bankdrücken', 'Latzug']) {
-    const html = karteInhalt(r, 'quiz', { quizAntwort: optionen.indexOf(name) });
+    const html = karteInhalt(r, 'quiz', { quizAntwort: optionen.findIndex(u => u.name === name) });
     assert.match(html, /Richtig!/, name);
     assert.equal((html.match(/rb-option richtig/g) ?? []).length, 2, 'beide markiert');
     assert.match(html, /Gleichstand/);
     assert.match(html, /je 2 Mal/);
   }
-  const curls = karteInhalt(r, 'quiz', { quizAntwort: optionen.indexOf('Bizeps-Curls') });
+  const curls = karteInhalt(r, 'quiz', { quizAntwort: optionen.findIndex(u => u.name === 'Bizeps-Curls') });
   assert.doesNotMatch(curls, /Richtig!/);
   assert.match(curls, /rb-option falsch/);
   assert.match(karteInhalt(r, 'lieblingsuebung'), /Lieblingsübungen/);
-  assert.equal(rueckblickTeilenDaten(r).zeilen.find(z => z.label === 'Lieblingsübung').wert,
-    lieblingsUebungen(r).map(u => u.name).join(' und '));
+  assert.deepEqual(rueckblickTeilenDaten(r).zeilen.find(z => z.label === 'Lieblingsübung'),
+    { label: 'Lieblingsübung', wert: lieblingsUebungen(r)[0].name, zusatz: '+1' });
 });
 
 test('Quiz: ohne Gleichstand bleibt es bei einer richtigen Antwort', () => {
@@ -408,7 +409,58 @@ test('Teilen-Bild: passeText verkleinert erst, kürzt dann — nach gemessener B
   assert.ok(lang.endsWith('…') && !/\s…$/.test(lang), lang);
   assert.ok(x.measureText(lang).width <= 100);
   assert.equal(passeText(x, 'abcdefghijklm uvwxyz', 100, opt), 'abcdefghijklm…', 'kein Leerzeichen vor …');
+  // Ein geschütztes Ende bleibt stehen, gekürzt wird nur davor.
+  const mitEnde = passeText(x, 'Nackenheben mit gestreckten Armen', 100, { ...opt, ende: ' +2' });
+  assert.ok(mitEnde.endsWith('… +2'), mitEnde);
+  assert.ok(x.measureText(mitEnde).width <= 100);
+  assert.equal(passeText(x, 'Latzug', 100, { ...opt, ende: ' +2' }), 'Latzug +2');
   // Breite zählt, nicht Zeichen: gleich viele „W" passen schlechter als „i".
   assert.equal(passeText(x, 'iiiiiiiiiiiiii', 100, opt), 'iiiiiiiiiiiiii');
   assert.ok(passeText(x, 'WWWWWWWWWWWWWW', 100, opt).endsWith('…'));
+});
+
+test('Lieblingsübungen: Gleichstand mit mehr als drei — keine geht verloren', () => {
+  // Fund aus dem zweiten Review: Die Liste hörte nach drei auf, auch auf
+  // Karte und Teilen-Bild. Mit festem Plan sind fünf gleich häufige normal.
+  const { state } = welt();
+  const namen = ['Ruder', 'Dips', 'Kniebeuge', 'Klimmzug', 'Schulterdrücken'];
+  const akt = namen.map(name => addAktivitaet(state, { name, kategorie: 'kraft', messwerte: ['gewicht', 'wdh'] }));
+  for (const tag of ['2026-03-02', '2026-03-04']) kraft(state, tag, akt.map(a => ({ akt: a, saetze: [[40, 8]] })));
+  const r = jahresRueckblick(state, 2026);
+  assert.equal(lieblingsUebungen(r).length, 5, 'alle fünf');
+  assert.equal(quizOptionen(r).length, 3, 'das Quiz bietet trotzdem drei an');
+  const quiz = karteInhalt(r, 'quiz', { quizAntwort: 0 });
+  assert.match(quiz, /Richtig!/);
+  assert.equal((quiz.match(/rb-option richtig/g) ?? []).length, 3);
+  assert.match(quiz, /und 2 weitere – je 2 Mal/);
+  assert.match(karteInhalt(r, 'lieblingsuebung'), /und 2 weitere/);
+  assert.equal(rueckblickTeilenDaten(r).zeilen.find(z => z.label === 'Lieblingsübung').zusatz, '+4');
+});
+
+test('Quiz: wertet über die ID aus — gleichnamige Übungen verwechselt es nicht', () => {
+  // Fund aus dem zweiten Review: Die Bibliothek erzwingt keine eindeutigen
+  // Namen. Ein zweites „Bankdrücken" (seltener gemacht) war „richtig".
+  const { state, a } = welt();
+  const zweite = addAktivitaet(state, { name: 'Bankdrücken', kategorie: 'kraft', messwerte: ['gewicht', 'wdh'] });
+  for (const tag of ['2026-03-02', '2026-03-04', '2026-03-06']) kraft(state, tag, [{ akt: a.bank, saetze: [[80, 8]] }]);
+  kraft(state, '2026-03-02', [{ akt: zweite, saetze: [[30, 8]] }, { akt: a.curls, saetze: [[15, 10]] }]);
+  const r = jahresRueckblick(state, 2026);
+  const optionen = quizOptionen(r);
+  const iFalsch = optionen.findIndex(u => u.id === zweite.id);
+  const iRichtig = optionen.findIndex(u => u.id === a.bank.id);
+  assert.ok(iFalsch >= 0 && iRichtig >= 0 && iFalsch !== iRichtig);
+  const html = karteInhalt(r, 'quiz', { quizAntwort: iFalsch });
+  assert.doesNotMatch(html, /Richtig!/);
+  assert.equal((html.match(/rb-option richtig/g) ?? []).length, 1, 'nur das echte Bankdrücken');
+  assert.match(karteInhalt(r, 'quiz', { quizAntwort: iRichtig }), /Richtig!/);
+});
+
+test('Teilen-Bild: Zahlen hinter langen Namen sind geschützt (zusatz)', () => {
+  // Ohne „zusatz" kürzte das Bild bei „Nackenheben mit gestreckten Armen +12,5 kg"
+  // ausgerechnet die Zahl weg.
+  const { state } = manuelsJahr();
+  const r = jahresRueckblick(state, 2026);
+  const z = rueckblickTeilenDaten(r).zeilen.find(zl => zl.label === 'Größter Zuwachs');
+  assert.equal(z.wert, r.zuwachs.name);
+  assert.match(z.zusatz, /^\+[\d,]+ kg$/);
 });

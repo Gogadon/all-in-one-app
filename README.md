@@ -404,14 +404,17 @@ Kachel auf dem Start-Bildschirm. Unter „Daten & Backup“ steht jedes Jahr mit
 Daten (`rueckblickJahre`), auch lange nach der Saison.
 
 **Quiz bei Gleichstand:** Sind mehrere Übungen gleich oft trainiert, ist jede
-davon richtig (`lieblingsUebungen`).
+davon richtig (`lieblingsUebungen`, ohne Obergrenze). Das Quiz bietet drei an,
+Karte und Teilen-Bild kürzen mit „und 2 weitere“ bzw. „+2“. Ausgewertet wird
+über die **ID**, nicht den Namen: Die Bibliothek erzwingt keine eindeutigen Namen.
 
 **Trainings-Typ:** Wer im Jahr keine einzige Krafteinheit hat, ist nicht „Der
 Eisenbieger“, sondern „Der Ausdauernde“.
 
 **Teilen-Bild:** Werte werden nach gemessener Breite eingepasst (`passeText`
 in share.js): erst die Schrift verkleinern, dann mit … kürzen. Zeichen zählen
-reicht nicht, „WWW“ ist breiter als „iii“.
+reicht nicht, „WWW“ ist breiter als „iii“. Was hinter einem Namen steht
+(„+2“, „+12,5 kg“), kommt als `zusatz` und wird nie weggekürzt.
 
 **Ebenen:** Die Karte liegt über den Tippflächen (links zurück, rechts
 weiter), lässt Taps aber durch (`pointer-events:none`). Nur ihre Knöpfe
@@ -586,7 +589,7 @@ sogar: Die Kachel sagte „2 Wanderungen", die Zeile darunter „2 Touren".)
 
 ## Tests
 
-364 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
+367 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
 
 ```
 npm test

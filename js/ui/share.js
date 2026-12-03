@@ -270,7 +270,8 @@ export function zeichneRueckblickKarte(d) {
     // Platz für den Wert = Zeile minus Label minus Abstand
     const platz = breite - 2 * pad - 8 - x.measureText(label).width - 14;
     x.textAlign = 'right'; x.fillStyle = FARBE.text;
-    x.fillText(passeText(x, z.wert, platz, { gewicht: 600, groesse: 14, minGroesse: 11, familie: 'Sora, sans-serif' }), breite - pad - 4, y);
+    x.fillText(passeText(x, z.wert, platz, { gewicht: 600, groesse: 14, minGroesse: 11, familie: 'Sora, sans-serif',
+      ende: z.zusatz ? ` ${z.zusatz}` : '' }), breite - pad - 4, y);
     x.textAlign = 'left';
     y += 14;
   }
@@ -342,16 +343,17 @@ function linie(x, x1, y1, x2, y2) {
  * gibt den zu zeichnenden Text zurück. Misst echte Breiten statt Zeichen zu
  * zählen — „WWW" ist breiter als „iii".
  */
-export function passeText(x, text, maxBreite, { gewicht, groesse, minGroesse, familie }) {
+export function passeText(x, text, maxBreite, { gewicht, groesse, minGroesse, familie, ende = '' }) {
+  // `ende` wird nie gekürzt (z. B. „ +2" hinter einem langen Namen).
   let t = String(text ?? '');
   const setze = (g) => { x.font = `${gewicht} ${g}px ${familie}`; };
   let g = groesse; setze(g);
-  while (x.measureText(t).width > maxBreite && g > minGroesse) setze(--g);
-  if (x.measureText(t).width > maxBreite) {
-    while (t.length > 1 && x.measureText(t + '…').width > maxBreite) t = t.slice(0, -1);
+  while (x.measureText(t + ende).width > maxBreite && g > minGroesse) setze(--g);
+  if (x.measureText(t + ende).width > maxBreite) {
+    while (t.length > 1 && x.measureText(t + '…' + ende).width > maxBreite) t = t.slice(0, -1);
     t = t.replace(/\s+$/, '') + '…';
   }
-  return t;
+  return t + ende;
 }
 
 function kurz(s, n) { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
