@@ -8,6 +8,8 @@
 
 import { esc, formatDatum } from '../ui/components.js';
 import { snapshots, tageSeitExport, brauchtExportErinnerung, MAX_SNAPSHOTS } from '../core/storage.js';
+import { heuteIso } from '../core/model.js';
+import { rueckblickJahrFuer, hatRueckblickDaten } from '../rueckblick.js';
 
 /** „vor 3 Tagen" / „heute" / „noch nie" — für die Export-Zeile. */
 export function exportStatusText(state) {
@@ -18,7 +20,7 @@ export function exportStatusText(state) {
   return `Zuletzt exportiert: vor ${tage} Tagen`;
 }
 
-export function datenHtml(state) {
+export function datenHtml(state, heute = heuteIso()) {
   const punkte = snapshots();
   const warnen = brauchtExportErinnerung(state);
 
@@ -47,6 +49,16 @@ export function datenHtml(state) {
     html += `<div class="karte leer anim"><p>Noch keine Punkte. Die App legt beim Öffnen automatisch einen pro Tag an.</p></div>`;
   }
   html += `<p class="dim bib-hinweis">Automatisch, die letzten ${MAX_SNAPSHOTS} Tage. Liegt auf diesem Gerät — schützt vor versehentlichem Löschen, aber <strong>nicht</strong> vor Handy-Wechsel oder gelöschten Browserdaten. Dafür der Datei-Export oben.</p>`;
+
+  // Jahresrückblick jederzeit — außerhalb der Saison das laufende Jahr bis heute.
+  const rbJahr = rueckblickJahrFuer(heute) ?? Number(heute.slice(0, 4));
+  if (hatRueckblickDaten(state, rbJahr)) {
+    html += `<p class="sheet-abschnitt zwischen">Jahresrückblick</p>
+      <div class="karte anim">
+        <p class="dim">Im Dezember und Januar erscheint er von selbst auf dem Start-Bildschirm. Hier kannst du ihn jederzeit öffnen.</p>
+        <button class="knopf" data-action="rb.oeffnen" data-jahr="${rbJahr}">✨ Rückblick ${rbJahr} öffnen</button>
+      </div>`;
+  }
 
   html += `<div class="karte anim">
       <p class="dim">Alles auf Anfang — löscht sämtliche Daten dieser App auf diesem Gerät.</p>

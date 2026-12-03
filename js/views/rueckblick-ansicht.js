@@ -1,0 +1,198 @@
+// ============================================================
+// views/rueckblick-ansicht.js — der Jahresrückblick als Story.
+//
+// Vollbild-Karten wie bei Instagram/Spotify: Balken oben, rechts tippen =
+// weiter, links = zurück. Reine Darstellung: bekommt den fertig gerechneten
+// Rückblick (rueckblick.js) und baut HTML. Blättern, Quiz-Antwort und Teilen
+// steuert app.js.
+// ============================================================
+
+import { esc } from '../ui/components.js';
+import { formatZahl, formatWert } from '../core/metrics.js';
+import { modulNach } from '../module-registry.js';
+import { TRAININGS_TYPEN, MONATSNAMEN } from '../rueckblick.js';
+
+const TOUR_EMOJI = { rad: '🚴', wandern: '🥾', schwimmen: '🏊' };
+
+/** kg → „12,3" Tonnen (eine Nachkommastelle, deutsche Schreibweise). */
+function tonnen(kg) { return formatZahl(Math.round(kg / 100) / 10, 1); }
+
+function zaehl(n, eins, viele) { return `${formatZahl(n, 0)} ${n === 1 ? eins : viele}`; }
+
+/** Quiz-Antworten: die drei meistgemachten Übungen, alphabetisch — sonst stünde die richtige immer oben. */
+export function quizOptionen(r) {
+  return r.topUebungen.slice(0, 3)
+    .map(u => u.name)
+    .sort((a, b) => a.localeCompare(b, 'de'));
+}
+
+/**
+ * Welche Karten der Rückblick zeigt, in Reihenfolge. Karten ohne Daten
+ * fallen weg: kein Rad gefahren → keine Touren-Karte, statt „0 km".
+ */
+export function rueckblickKarten(r) {
+  const k = ['intro', 'tage'];
+  if (r.volumen > 0) k.push('volumen');
+  if (r.topUebungen.length >= 3) k.push('quiz');
+  else if (r.topUebungen.length) k.push('lieblingsuebung');
+  if (r.zuwachs) k.push('zuwachs');
+  if (r.kraftEinheiten > 0) k.push('rekorde');
+  if (r.staerksterMonat) k.push('monat');
+  if (r.laengsteSerie >= 2) k.push('serie');
+  if (r.touren.length) k.push('touren');
+  if (r.koerper) k.push('koerper');
+  k.push('typ', 'outro');
+  return k;
+}
+
+/** Erst ab Februar erwähnenswert: „Seit Juni in der App". */
+function seitText(r) {
+  if (!r.datenAb || r.datenAb.slice(5, 7) === '01') return '';
+  return ` Deine Einträge beginnen im ${MONATSNAMEN[Number(r.datenAb.slice(5, 7)) - 1]}.`;
+}
+
+function tourZeile(t) {
+  const m = modulNach(t.modul);
+  const nomen = m?.nomen ?? { einzahl: 'Tour', mehrzahl: 'Touren' };
+  const menge = t.modul === 'schwimmen'
+    ? zaehl(t.bahnen, 'Bahn', 'Bahnen')
+    : formatWert('distanz', t.distanz);
+  return `<div class="rb-zeile"><span>${TOUR_EMOJI[t.modul] ?? '•'} ${esc(m?.label ?? t.modul)}</span>
+    <span><b>${esc(menge)}</b> <span class="rb-dim">· ${esc(zaehl(t.anzahl, nomen.einzahl, nomen.mehrzahl))}</span></span></div>`;
+}
+
+/** Inhalt einer Karte. `quizAntwort`: null = noch offen, -1 = aufgelöst ohne Tipp, sonst Index. */
+export function karteInhalt(r, typ, { quizAntwort = null } = {}) {
+  switch (typ) {
+    case 'intro':
+      return `<div class="rb-kicker">Dein Trainingsjahr</div>
+        <div class="rb-zahl">${r.jahr}</div>
+        <div class="rb-sub">Lass uns zurückblicken, was du dieses Jahr bewegt hast 💪${esc(seitText(r))}</div>`;
+    case 'tage': {
+      const teile = [];
+      if (r.kraftEinheiten) teile.push(zaehl(r.kraftEinheiten, 'Krafteinheit', 'Krafteinheiten'));
+      const touren = r.touren.reduce((n, t) => n + t.anzahl, 0);
+      if (touren) teile.push(zaehl(touren, 'Tour', 'Touren'));
+      return `<div class="rb-kicker">Du warst aktiv an</div>
+        <div class="rb-zahl">${formatZahl(r.aktiveTage, 0)}<span class="rb-einheit">${r.aktiveTage === 1 ? 'Tag' : 'Tagen'}</span></div>
+        <div class="rb-sub">${teile.length ? esc(teile.join(' und ')) + '.' : ''} Jede einzelne hat sich gelohnt.</div>`;
+    }
+    case 'volumen':
+      return `<div class="rb-kicker">Gesamtgewicht bewegt</div>
+        <div class="rb-zahl">${tonnen(r.volumen)}<span class="rb-einheit">t</span></div>
+        <div class="rb-sub">${formatZahl(r.volumen, 0)} kg insgesamt – das ist eine echte Hausnummer.</div>`;
+    case 'quiz': {
+      const optionen = quizOptionen(r);
+      const richtig = r.topUebungen[0];
+      const offen = quizAntwort == null;
+      const knoepfe = optionen.map((name, i) => {
+        const klasse = offen ? '' : name === richtig.name ? 'richtig' : i === quizAntwort ? 'falsch' : 'aus';
+        return `<button class="rb-option ${klasse}" ${offen ? `data-action="rb.quiz" data-i="${i}"` : 'disabled'}>${esc(name)}</button>`;
+      }).join('');
+      const aufloesung = offen ? ''
+        : `<div class="rb-sub">${quizAntwort >= 0 && optionen[quizAntwort] === richtig.name ? 'Richtig! ' : ''}<b class="rb-hl">${esc(richtig.name)}</b> – ${esc(zaehl(richtig.anzahl, 'Mal', 'Mal'))} trainiert. Die hast du wirklich ins Herz geschlossen.</div>`;
+      return `<div class="rb-kicker">Quiz</div>
+        <div class="rb-frage">Welche Übung hast du am häufigsten gemacht?</div>
+        <div class="rb-optionen">${knoepfe}</div>${aufloesung}`;
+    }
+    case 'lieblingsuebung': {
+      const u = r.topUebungen[0];
+      return `<div class="rb-kicker">Deine Lieblingsübung</div>
+        <div class="rb-text">${esc(u.name)}</div>
+        <div class="rb-sub">${esc(zaehl(u.anzahl, 'Mal', 'Mal'))} trainiert.</div>`;
+    }
+    case 'zuwachs': {
+      const z = r.zuwachs;
+      return `<div class="rb-kicker">Größter Kraftzuwachs</div>
+        <div class="rb-text">${esc(z.name)}</div>
+        <div class="rb-sub">${formatZahl(z.von)} kg → ${formatZahl(z.bis)} kg · <b class="rb-hl">+${formatZahl(z.plus)} kg</b>${z.assistiert ? ' weniger Hilfe' : ''} dieses Jahr.</div>`;
+    }
+    case 'rekorde': {
+      const teile = [];
+      if (r.rekordeGewicht) teile.push(zaehl(r.rekordeGewicht, 'neues Top-Gewicht', 'neue Top-Gewichte'));
+      if (r.rekordeWdh) teile.push(zaehl(r.rekordeWdh, 'Wdh-Rekord', 'Wdh-Rekorde'));
+      return `<div class="rb-kicker">Neue persönliche Rekorde</div>
+        <div class="rb-zahl">${formatZahl(r.rekorde, 0)}<span class="rb-einheit">🏆</span></div>
+        <div class="rb-sub">${r.rekorde ? esc(teile.join(' · ')) + '. Stark!' : 'Dieses Jahr noch keiner – die kommen!'}</div>`;
+    }
+    case 'monat':
+      return `<div class="rb-kicker">Dein stärkster Monat</div>
+        <div class="rb-text">${esc(r.staerksterMonat.name)}</div>
+        <div class="rb-sub">${tonnen(r.staerksterMonat.volumen)} t bewegt – da warst du nicht zu bremsen.</div>`;
+    case 'serie':
+      return `<div class="rb-kicker">Deine längste Serie</div>
+        <div class="rb-zahl">${r.laengsteSerie}<span class="rb-einheit">Wochen</span></div>
+        <div class="rb-sub">am Stück, jede Woche mindestens ein Training.</div>`;
+    case 'touren':
+      return `<div class="rb-kicker">Unterwegs</div>
+        <div class="rb-liste">${r.touren.map(tourZeile).join('')}</div>`;
+    case 'koerper': {
+      const k = r.koerper;
+      const diff = k.diff > 0 ? `+${formatZahl(k.diff, 1)} kg` : k.diff < 0 ? `${formatZahl(k.diff, 1)} kg` : 'stabil';
+      return `<div class="rb-kicker">Dein Körpergewicht</div>
+        <div class="rb-zahl">${formatZahl(k.bis, 1)}<span class="rb-einheit">kg</span></div>
+        <div class="rb-sub">Von ${formatZahl(k.von, 1)} kg auf ${formatZahl(k.bis, 1)} kg · <b class="rb-hl">${esc(diff)}</b> übers Jahr.</div>`;
+    }
+    case 'typ': {
+      const t = TRAININGS_TYPEN[r.typ];
+      return `<div class="rb-kicker">Dein Trainings-Typ</div>
+        <div class="rb-emoji">${t.emoji}</div>
+        <div class="rb-text">${esc(t.name)}</div>
+        <div class="rb-sub">${esc(t.text)}</div>`;
+    }
+    case 'outro': {
+      const teile = [zaehl(r.aktiveTage, 'aktiver Tag', 'aktive Tage')];
+      if (r.volumen > 0) teile.push(`${tonnen(r.volumen)} t`);
+      if (r.kraftEinheiten > 0) teile.push(zaehl(r.rekorde, 'Rekord', 'Rekorde'));
+      return `<div class="rb-kicker">Das war ${r.jahr}</div>
+        <div class="rb-text">Weiter so! 🔥</div>
+        <div class="rb-sub">${esc(teile.join(', '))}. Auf ein noch stärkeres Jahr.</div>
+        <div class="rb-knoepfe">
+          <button class="knopf primaer gross" data-action="rb.teilen">Als Bild teilen</button>
+          <button class="knopf" data-action="rb.schliessen">Fertig</button>
+        </div>`;
+    }
+    default:
+      return '';
+  }
+}
+
+/** Die ganze Story-Ansicht für Karte `index`. */
+export function rueckblickHtml(r, index, optionen = {}) {
+  const karten = rueckblickKarten(r);
+  const i = Math.max(0, Math.min(index, karten.length - 1));
+  const typ = karten[i];
+  const balken = karten.map((_, n) =>
+    `<span class="rb-seg ${n < i ? 'fertig' : n === i ? 'aktiv' : ''}"></span>`).join('');
+  return `<div class="rb-overlay" data-karte="${typ}" role="dialog" aria-label="Jahresrückblick ${r.jahr}">
+    <div class="rb-segs">${balken}</div>
+    <button class="rb-x" data-action="rb.schliessen" aria-label="Rückblick schließen">✕</button>
+    <button class="rb-zone links" data-action="rb.zurueck" aria-label="Zurück"></button>
+    <button class="rb-zone rechts" data-action="rb.weiter" aria-label="Weiter"></button>
+    <div class="rb-karte">${karteInhalt(r, typ, optionen)}</div>
+    <div class="rb-hinweis">${i === 0 ? 'Rechts tippen zum Weiterblättern' : ''}</div>
+  </div>`;
+}
+
+/**
+ * Daten fürs Teilen-Bild (Hochformat, WhatsApp-Status): die vier großen
+ * Zahlen, Lieblingsübung, Rekord-Monat, Trainings-Typ. Nur was es gibt.
+ */
+export function rueckblickTeilenDaten(r) {
+  const kacheln = [{ wert: formatZahl(r.aktiveTage, 0), label: 'aktive Tage' }];
+  if (r.kraftEinheiten) kacheln.push({ wert: formatZahl(r.kraftEinheiten, 0), label: 'Krafteinheiten' });
+  if (r.volumen > 0) kacheln.push({ wert: `${tonnen(r.volumen)} t`, label: 'bewegt' });
+  if (r.kraftEinheiten) kacheln.push({ wert: formatZahl(r.rekorde, 0), label: 'Rekorde' });
+  const zeilen = [];
+  if (r.topUebungen[0]) zeilen.push({ label: 'Lieblingsübung', wert: r.topUebungen[0].name });
+  if (r.zuwachs) zeilen.push({ label: 'Größter Zuwachs', wert: `${r.zuwachs.name} +${formatZahl(r.zuwachs.plus)} kg` });
+  if (r.staerksterMonat) zeilen.push({ label: 'Stärkster Monat', wert: r.staerksterMonat.name });
+  if (r.laengsteSerie >= 2) zeilen.push({ label: 'Längste Serie', wert: `${r.laengsteSerie} Wochen` });
+  for (const t of r.touren) {
+    zeilen.push({ label: modulNach(t.modul)?.label ?? t.modul,
+      wert: t.modul === 'schwimmen' ? zaehl(t.bahnen, 'Bahn', 'Bahnen') : formatWert('distanz', t.distanz) });
+  }
+  const typ = TRAININGS_TYPEN[r.typ];
+  return { jahr: r.jahr, kacheln: kacheln.slice(0, 4), zeilen: zeilen.slice(0, 5),
+    typ: { emoji: typ.emoji, name: typ.name } };
+}
