@@ -9,7 +9,7 @@
 import { esc, formatDatum } from '../ui/components.js';
 import { snapshots, tageSeitExport, brauchtExportErinnerung, MAX_SNAPSHOTS } from '../core/storage.js';
 import { heuteIso } from '../core/model.js';
-import { rueckblickJahrFuer, hatRueckblickDaten } from '../rueckblick.js';
+import { rueckblickJahrFuer, rueckblickJahre } from '../rueckblick.js';
 
 /** „vor 3 Tagen" / „heute" / „noch nie" — für die Export-Zeile. */
 export function exportStatusText(state) {
@@ -50,13 +50,20 @@ export function datenHtml(state, heute = heuteIso()) {
   }
   html += `<p class="dim bib-hinweis">Automatisch, die letzten ${MAX_SNAPSHOTS} Tage. Liegt auf diesem Gerät — schützt vor versehentlichem Löschen, aber <strong>nicht</strong> vor Handy-Wechsel oder gelöschten Browserdaten. Dafür der Datei-Export oben.</p>`;
 
-  // Jahresrückblick jederzeit — außerhalb der Saison das laufende Jahr bis heute.
-  const rbJahr = rueckblickJahrFuer(heute) ?? Number(heute.slice(0, 4));
-  if (hatRueckblickDaten(state, rbJahr)) {
+  // Jahresrückblick jederzeit — jedes Jahr mit Daten. Das laufende Jahr
+  // außerhalb der Saison ist noch nicht vorbei: „bis heute".
+  const jahre = rueckblickJahre(state);
+  if (jahre.length) {
+    const laufend = Number(heute.slice(0, 4));
+    const saison = rueckblickJahrFuer(heute);
+    const knoepfe = jahre.map(j => {
+      const zusatz = j === laufend && saison !== j ? ' (bis heute)' : '';
+      return `<button class="knopf${j === jahre[0] ? '' : ' geist'}" data-action="rb.oeffnen" data-jahr="${j}">✨ Rückblick ${j}${zusatz}</button>`;
+    }).join('');
     html += `<p class="sheet-abschnitt zwischen">Jahresrückblick</p>
       <div class="karte anim">
-        <p class="dim">Im Dezember und Januar erscheint er von selbst auf dem Start-Bildschirm. Hier kannst du ihn jederzeit öffnen.</p>
-        <button class="knopf" data-action="rb.oeffnen" data-jahr="${rbJahr}">✨ Rückblick ${rbJahr} öffnen</button>
+        <p class="dim">Im Dezember und Januar erscheint er von selbst auf dem Start-Bildschirm. Hier kannst du jedes Jahr jederzeit öffnen.</p>
+        <div class="rb-jahre">${knoepfe}</div>
       </div>`;
   }
 

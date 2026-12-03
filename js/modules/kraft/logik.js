@@ -403,13 +403,38 @@ export function fortschrittsSerie(state, identId, { limit = 12 } = {}) {
  * PRs (Gewicht/Wdh) und Steigerungen ggü. der letzten Session derselben Übung.
  * Gibt Liste von { name, art:'pr-gewicht'|'pr-wdh'|'up', text } zurück.
  */
-export function sessionHighlights(state, session) {
-  const out = [];
-  for (const seg of session.segmente) {
+/**
+ * Die abgehakten Übungen einer Session — jede Übung EINMAL, mit allen ihren
+ * Sätzen. Steht dieselbe Übung zweimal in der Einheit (über „+ Übung
+ * hinzufügen" geht das), werden ihre Segmente zusammengefasst.
+ *
+ * Ohne das zählten Teilen-Karte und Jahresrückblick einen Rekord doppelt:
+ * Bankdrücken 85 und 90 am selben Tag waren zwei „neue Top-Gewichte",
+ * obwohl die Regel „höchstens einer pro Übung und Tag" lautet.
+ *
+ * Gezählt wird die wirklich gemachte Übung (identVon).
+ * @returns [{ ident, aktivitaet, anzeigeName, eintraege }] in Reihenfolge des ersten Auftretens
+ */
+export function uebungenDerSession(state, session) {
+  const nachIdent = new Map();
+  for (const seg of session.segmente ?? []) {
     if (seg.erledigt !== true) continue;
     const { aktivitaet, anzeigeName } = loeseSegmentAuf(state, seg);
-    if (!aktivitaet || aktivitaet.kategorie !== 'kraft') continue;
+    if (!aktivitaet) continue;
     const ident = identVon(seg);
+    const bisher = nachIdent.get(ident);
+    if (bisher) bisher.eintraege.push(...(seg.eintraege ?? []));
+    else nachIdent.set(ident, { ident, aktivitaet, anzeigeName, eintraege: [...(seg.eintraege ?? [])] });
+  }
+  return [...nachIdent.values()];
+}
+
+export function sessionHighlights(state, session) {
+  const out = [];
+  for (const uebung of uebungenDerSession(state, session)) {
+    const { aktivitaet, anzeigeName, ident } = uebung;
+    if (aktivitaet.kategorie !== 'kraft') continue;
+    const seg = uebung;   // alle Sätze dieser Übung an diesem Tag
 
     // PR prüfen: bester Arbeitssatz dieser Session vs. Historie davor
     let prArt = null;

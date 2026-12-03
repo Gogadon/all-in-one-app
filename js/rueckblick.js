@@ -21,7 +21,7 @@ import {
   istWertbareTour, wochenStart, tageZwischen, findeAktivitaet, hatFlag,
 } from './core/model.js';
 import { verlauf as koerperVerlauf } from './core/koerper.js';
-import { identVon, eintragPR, sessionVolumenErledigt } from './modules/kraft.js';
+import { uebungenDerSession, eintragPR, sessionVolumenErledigt } from './modules/kraft.js';
 import { zeitraumUebersicht } from './dashboard.js';
 
 export const MONATSNAMEN = Object.freeze(['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
@@ -66,6 +66,15 @@ export function hatRueckblickDaten(state, jahr) {
   return (state?.sessions ?? []).some(s => istWertbareTour(s) && s.datum >= von && s.datum < bis);
 }
 
+/** Alle Jahre mit wertbaren Einheiten, neuestes zuerst — für „Daten & Backup". */
+export function rueckblickJahre(state) {
+  const jahre = new Set();
+  for (const s of state?.sessions ?? []) {
+    if (istWertbareTour(s) && /^\d{4}-/.test(s.datum ?? '')) jahre.add(Number(s.datum.slice(0, 4)));
+  }
+  return [...jahre].sort((a, b) => b - a);
+}
+
 // ------------------------------------------------------------
 // Trainings-Typ (nach Spotifys „Clubs"): ein augenzwinkerndes Etikett.
 // Feste Regeln in fester Reihenfolge — die erste, die passt, gewinnt.
@@ -79,7 +88,9 @@ export const TRAININGS_TYPEN = Object.freeze({
   konstante: Object.freeze({ emoji: '📅', name: 'Die Konstante',
     text: 'Woche für Woche da. Konstanz schlägt alles.' }),
   allrounder: Object.freeze({ emoji: '🧭', name: 'Der Allrounder',
-    text: 'Hantel, Rad, Wanderschuhe – du legst dich nicht fest.' }),
+    text: 'Mal so, mal so – du legst dich nicht fest.' }),
+  ausdauer: Object.freeze({ emoji: '🚴', name: 'Der Ausdauernde',
+    text: 'Kilometer statt Kilos.' }),
   eisen: Object.freeze({ emoji: '🏋️', name: 'Der Eisenbieger',
     text: 'Dein Zuhause hat Hantelscheiben.' }),
 });
@@ -90,12 +101,13 @@ const COMEBACK_DANACH_TAGE = 3;
 const REKORDJAEGER_AB = 12;
 const KONSTANTE_AB_WOCHEN = 8;
 
-export function trainingsTyp({ laengstePause, aktiveTageNachPause, rekorde, laengsteSerie, aktiveModule }) {
+export function trainingsTyp({ laengstePause, aktiveTageNachPause, rekorde, laengsteSerie, aktiveModule, kraftEinheiten = 1 }) {
   if (laengstePause >= COMEBACK_PAUSE_TAGE && aktiveTageNachPause >= COMEBACK_DANACH_TAGE) return 'comeback';
   if (rekorde >= REKORDJAEGER_AB) return 'rekordjaeger';
   if (laengsteSerie >= KONSTANTE_AB_WOCHEN) return 'konstante';
   if (aktiveModule >= 2) return 'allrounder';
-  return 'eisen';
+  // „Eisenbieger" nur, wer überhaupt Gewichte bewegt hat.
+  return kraftEinheiten > 0 ? 'eisen' : 'ausdauer';
 }
 
 // ------------------------------------------------------------
@@ -141,39 +153,38 @@ export function jahresRueckblick(state, jahr) {
 
   // ---- Übungen: wie oft, erstes/bestes Top-Gewicht, Rekorde ----
   const anzahl = new Map(), erstesTop = new Map(), bestesTop = new Map();
-  let rekordeGewicht = 0, rekordeWdh = 0;
   const volumenProMonat = new Array(12).fill(0);
+
+  // Rekorde: höchstens einer pro Übung und KALENDERTAG — auch wenn die Übung
+  // zweimal in der Einheit steht oder (alte Daten) zwei Einheiten an einem
+  // Tag liegen. Ein Gewichts-Rekord schlägt einen Wdh-Rekord.
+  const rekordProTag = new Map();   // 'datum|id' → 'gewicht' | 'wdh'
 
   for (const s of kraft) {
     volumenProMonat[Number(s.datum.slice(5, 7)) - 1] += sessionVolumenErledigt(s);
-    const inDieser = new Set();
-    for (const seg of s.segmente ?? []) {
-      if (seg.erledigt !== true || !seg.eintraege?.length) continue;
-      const id = identVon(seg);
-      const akt = findeAktivitaet(state, id);
-      if (!akt || (akt.kategorie !== 'kraft' && akt.kategorie !== 'sonstiges')) continue;
-      if (!inDieser.has(id)) { inDieser.add(id); anzahl.set(id, (anzahl.get(id) ?? 0) + 1); }
+    // uebungenDerSession: jede Übung einmal, mit allen Sätzen des Tages.
+    for (const { ident: id, aktivitaet: akt, eintraege } of uebungenDerSession(state, s)) {
+      if (!eintraege.length || (akt.kategorie !== 'kraft' && akt.kategorie !== 'sonstiges')) continue;
+      anzahl.set(id, (anzahl.get(id) ?? 0) + 1);
       if (akt.kategorie !== 'kraft') continue;
 
-      const arbeit = seg.eintraege.filter(e =>
+      const arbeit = eintraege.filter(e =>
         !hatFlag(e, 'aufwaermsatz') && typeof e.messwerte?.gewicht === 'number');
       if (arbeit.length) {
         const top = Math.max(...arbeit.map(e => e.messwerte.gewicht));
         if (!erstesTop.has(id)) erstesTop.set(id, top);
         bestesTop.set(id, Math.max(bestesTop.get(id) ?? -Infinity, top));
       }
-      // Rekord wie auf der Teilen-Karte: höchstens einer pro Übung und Tag,
-      // ein Gewichts-Rekord schlägt einen Wdh-Rekord.
-      let art = null;
-      for (const e of seg.eintraege) {
+      const schluessel = `${s.datum}|${id}`;
+      for (const e of eintraege) {
         const pr = eintragPR(state, id, e, s.datum);
-        if (pr === 'gewicht') { art = 'gewicht'; break; }
-        if (pr === 'wdh') art = 'wdh';
+        if (pr === 'gewicht') { rekordProTag.set(schluessel, 'gewicht'); break; }
+        if (pr === 'wdh' && !rekordProTag.has(schluessel)) rekordProTag.set(schluessel, 'wdh');
       }
-      if (art === 'gewicht') rekordeGewicht++;
-      else if (art === 'wdh') rekordeWdh++;
     }
   }
+  const rekordeGewicht = [...rekordProTag.values()].filter(a => a === 'gewicht').length;
+  const rekordeWdh = [...rekordProTag.values()].filter(a => a === 'wdh').length;
 
   const name = (id) => findeAktivitaet(state, id)?.name ?? 'Übung';
   const topUebungen = [...anzahl.entries()]
@@ -230,6 +241,6 @@ export function jahresRueckblick(state, jahr) {
     touren,
     koerper,
     typ: trainingsTyp({ laengstePause: pause, aktiveTageNachPause: nachPause,
-      rekorde, laengsteSerie, aktiveModule }),
+      rekorde, laengsteSerie, aktiveModule, kraftEinheiten: kraft.length }),
   };
 }

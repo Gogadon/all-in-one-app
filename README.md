@@ -381,7 +381,10 @@ anderswo in der App:
 
 - aktive Tage, Kraft-Volumen, Touren-km und -Bahnen: `zeitraumUebersicht(state, 'jahr')`
   (dieselbe Funktion wie die Wochenstatistik auf dem Dashboard),
-- Rekorde: `eintragPR`, höchstens einer pro Übung und Tag, wie 🏆 auf der Teilen-Karte,
+- Rekorde: `eintragPR`, höchstens einer pro Übung und Tag, wie 🏆 auf der Teilen-Karte.
+  Steht eine Übung zweimal in einer Einheit („+ Übung hinzufügen“), zählt sie
+  trotzdem einmal: Beide gehen über `uebungenDerSession` (kraft/logik.js), das
+  die Segmente je Übung zusammenfasst,
 - „trainiert“: `identVon`. Wer auf die Alternative ausgewichen ist, hat die
   Alternative trainiert.
 
@@ -397,13 +400,28 @@ den Fortschritt vom Frühjahr auf.
 vergangene. Beim ersten Start in der Saison öffnet sich der Rückblick einmal
 von selbst. Als „gesehen“ gilt er schon beim Öffnen, nicht erst nach der
 letzten Karte (`einstellungen.rueckblickGesehen`). Danach öffnet ihn die
-Kachel auf dem Start-Bildschirm, unter „Daten & Backup“ jederzeit.
+Kachel auf dem Start-Bildschirm. Unter „Daten & Backup“ steht jedes Jahr mit
+Daten (`rueckblickJahre`), auch lange nach der Saison.
+
+**Quiz bei Gleichstand:** Sind mehrere Übungen gleich oft trainiert, ist jede
+davon richtig (`lieblingsUebungen`, ohne Obergrenze). Das Quiz bietet drei an,
+Karte und Teilen-Bild kürzen mit „und 2 weitere“ bzw. „+2“. Ausgewertet wird
+über die **ID**, nicht den Namen: Die Bibliothek erzwingt keine eindeutigen Namen.
+
+**Trainings-Typ:** Wer im Jahr keine einzige Krafteinheit hat, ist nicht „Der
+Eisenbieger“, sondern „Der Ausdauernde“.
+
+**Teilen-Bild:** Werte werden nach gemessener Breite eingepasst (`passeText`
+in share.js): erst die Schrift verkleinern, dann mit … kürzen. Zeichen zählen
+reicht nicht, „WWW“ ist breiter als „iii“. Was hinter einem Namen steht
+(„+2“, „+12,5 kg“), kommt als `zusatz` und wird nie weggekürzt.
 
 **Ebenen:** Die Karte liegt über den Tippflächen (links zurück, rechts
 weiter), lässt Taps aber durch (`pointer-events:none`). Nur ihre Knöpfe
 fangen sie ab. Liegt die Karte darunter, lassen sich Quiz und Teilen nicht
 antippen. Ein `z-index` am Knopf hilft dann nicht, weil er nur innerhalb der
-Karte gilt.
+Karte gilt. Passt eine Karte nicht auf den Bildschirm, scrollt das Overlay;
+Balken, ✕, Tippflächen und Hinweis bleiben `position:fixed` stehen.
 
 ### 5d. Teilen-Karte: Rekorde und Steigerungen sind zwei Bereiche
 
@@ -571,7 +589,7 @@ sogar: Die Kachel sagte „2 Wanderungen", die Zeile darunter „2 Touren".)
 
 ## Tests
 
-356 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
+367 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
 
 ```
 npm test

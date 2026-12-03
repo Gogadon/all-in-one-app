@@ -20,12 +20,13 @@ const { zeitraumUebersicht } = await import('../js/dashboard.js');
 const { sessionHighlights } = await import('../js/modules/kraft/logik.js');
 const {
   jahresRueckblick, rueckblickJahrFuer, sollRueckblickAutomatischOeffnen,
-  merkeRueckblickGesehen, hatRueckblickDaten, trainingsTyp,
+  merkeRueckblickGesehen, hatRueckblickDaten, trainingsTyp, rueckblickJahre, TRAININGS_TYPEN,
 } = await import('../js/rueckblick.js');
 const {
-  rueckblickKarten, karteInhalt, rueckblickHtml, quizOptionen, rueckblickTeilenDaten,
+  rueckblickKarten, karteInhalt, rueckblickHtml, quizOptionen, rueckblickTeilenDaten, lieblingsUebungen,
 } = await import('../js/views/rueckblick-ansicht.js');
 const { datenHtml } = await import('../js/views/daten-ansicht.js');
+const { passeText } = await import('../js/ui/share.js');
 
 // ------------------------------------------------------------
 // Testwelt
@@ -249,14 +250,15 @@ test('Rückblick-Quiz: Antworten alphabetisch, Auflösung richtig, Namen escaped
   const r = jahresRueckblick(state, 2026);
   const optionen = quizOptionen(r);
   assert.equal(optionen.length, 3);
-  assert.deepEqual(optionen, [...optionen].sort((x, y) => x.localeCompare(y, 'de')));
+  const namen = optionen.map(u => u.name);
+  assert.deepEqual(namen, [...namen].sort((x, y) => x.localeCompare(y, 'de')));
 
   const offen = karteInhalt(r, 'quiz', { quizAntwort: null });
   assert.equal((offen.match(/data-action="rb.quiz"/g) ?? []).length, 3);
   assert.doesNotMatch(offen, /<b>Curls/);
   assert.match(offen, /&lt;b&gt;Curls/);
 
-  const iRichtig = optionen.indexOf(r.topUebungen[0].name);
+  const iRichtig = optionen.findIndex(u => u.id === r.topUebungen[0].id);
   assert.match(karteInhalt(r, 'quiz', { quizAntwort: iRichtig }), /Richtig!/);
   const iFalsch = (iRichtig + 1) % 3;
   const falsch = karteInhalt(r, 'quiz', { quizAntwort: iFalsch });
@@ -293,4 +295,172 @@ test('Rückblick: zwei Rekord-Sätze an einem Tag sind EIN Rekord', () => {
   kraft(state, '2026-03-16', [{ akt: a.bank, saetze: [[85, 6], [85, 7]] }]);
   const r = jahresRueckblick(state, 2026);
   assert.deepEqual([r.rekordeGewicht, r.rekordeWdh, r.rekorde], [1, 1, 2]);
+});
+
+test('Rekorde: dieselbe Übung zweimal in einer Einheit ist EIN Rekord — Rückblick und Teilen-Karte', () => {
+  // Fund aus dem externen Review: „+ Übung hinzufügen" lässt eine Übung
+  // doppelt zu. Bankdrücken 85 und 90 am selben Tag waren zwei Rekorde —
+  // im Rückblick UND auf der Teilen-Karte („🏆 Bankdrücken" zweimal).
+  const { state, a } = welt();
+  kraft(state, '2026-03-02', [{ akt: a.bank, saetze: [[80, 8]] }]);
+  const mi = kraft(state, '2026-03-04', [{ akt: a.bank, saetze: [[85, 5]] }, { akt: a.curls, saetze: [[20, 10]] },
+    { akt: a.bank, saetze: [[90, 3]] }]);
+  const r = jahresRueckblick(state, 2026);
+  assert.deepEqual([r.rekordeGewicht, r.rekordeWdh], [1, 0]);
+  assert.equal(r.topUebungen.find(u => u.name === 'Bankdrücken').anzahl, 2, 'zwei Tage, nicht drei Segmente');
+
+  const hl = sessionHighlights(state, mi).filter(h => h.name === 'Bankdrücken');
+  assert.deepEqual(hl.map(h => h.art), ['pr-gewicht'], 'Teilen-Karte: einmal Bankdrücken');
+});
+
+test('Rekorde: Gewicht schlägt Wdh, auch über zwei Segmente derselben Übung', () => {
+  const { state, a } = welt();
+  kraft(state, '2026-03-02', [{ akt: a.bank, saetze: [[80, 8]] }]);
+  // Erstes Segment: Wdh-Rekord (80×9), zweites: Gewichts-Rekord (82,5×5).
+  const mi = kraft(state, '2026-03-04', [{ akt: a.bank, saetze: [[80, 9]] }, { akt: a.bank, saetze: [[82.5, 5]] }]);
+  const r = jahresRueckblick(state, 2026);
+  assert.deepEqual([r.rekordeGewicht, r.rekordeWdh], [1, 0]);
+  assert.deepEqual(sessionHighlights(state, mi).map(h => h.art), ['pr-gewicht']);
+});
+
+test('Rekorde: zwei Einheiten am selben Tag (alte Daten) zählen auch nur einmal', () => {
+  // Die App lässt das heute nicht mehr zu (eine Kraft-Einheit pro Tag), aber
+  // übernommene Daten aus der alten App könnten es enthalten.
+  const { state, a } = welt();
+  kraft(state, '2026-03-02', [{ akt: a.bank, saetze: [[80, 8]] }]);
+  kraft(state, '2026-03-04', [{ akt: a.bank, saetze: [[85, 5]] }]);
+  kraft(state, '2026-03-04', [{ akt: a.bank, saetze: [[87.5, 3]] }]);
+  assert.equal(jahresRueckblick(state, 2026).rekordeGewicht, 1);
+});
+
+test('Trainings-Typ: wer nur Rad fährt, ist kein „Eisenbieger"', () => {
+  // Fund aus dem externen Review.
+  const { state, a } = welt();
+  for (const tag of ['2026-06-06', '2026-07-04', '2026-08-01']) tour(state, tag, a.rad, 'rad', { distanz: 40000 });
+  const r = jahresRueckblick(state, 2026);
+  assert.equal(r.kraftEinheiten, 0);
+  assert.equal(r.typ, 'ausdauer');
+  assert.match(karteInhalt(r, 'typ'), /Der Ausdauernde/);
+  assert.equal(trainingsTyp({ laengstePause: 0, aktiveTageNachPause: 0, rekorde: 0, laengsteSerie: 0,
+    aktiveModule: 1, kraftEinheiten: 0 }), 'ausdauer');
+  // Der Allrounder verspricht keine Hantel mehr — er kann auch Rad + Schwimmen sein.
+  assert.doesNotMatch(TRAININGS_TYPEN.allrounder.text, /Hantel/);
+});
+
+test('Quiz: bei Gleichstand ist jede gleich häufige Übung richtig', () => {
+  // Fund aus dem externen Review: Latzug und Bankdrücken je 2×, alphabetisch
+  // stand Bankdrücken vorn — wer Latzug tippte, bekam „falsch".
+  const { state, a } = welt();
+  kraft(state, '2026-03-02', [{ akt: a.latzug, saetze: [[50, 10]] }, { akt: a.bank, saetze: [[80, 8]] }]);
+  kraft(state, '2026-03-04', [{ akt: a.latzug, saetze: [[50, 10]] }, { akt: a.bank, saetze: [[80, 8]] }, { akt: a.curls, saetze: [[15, 10]] }]);
+  const r = jahresRueckblick(state, 2026);
+  assert.deepEqual(lieblingsUebungen(r).map(u => u.name).sort(), ['Bankdrücken', 'Latzug']);
+  const optionen = quizOptionen(r);
+  for (const name of ['Bankdrücken', 'Latzug']) {
+    const html = karteInhalt(r, 'quiz', { quizAntwort: optionen.findIndex(u => u.name === name) });
+    assert.match(html, /Richtig!/, name);
+    assert.equal((html.match(/rb-option richtig/g) ?? []).length, 2, 'beide markiert');
+    assert.match(html, /Gleichstand/);
+    assert.match(html, /je 2 Mal/);
+  }
+  const curls = karteInhalt(r, 'quiz', { quizAntwort: optionen.findIndex(u => u.name === 'Bizeps-Curls') });
+  assert.doesNotMatch(curls, /Richtig!/);
+  assert.match(curls, /rb-option falsch/);
+  assert.match(karteInhalt(r, 'lieblingsuebung'), /Lieblingsübungen/);
+  assert.deepEqual(rueckblickTeilenDaten(r).zeilen.find(z => z.label === 'Lieblingsübung'),
+    { label: 'Lieblingsübung', wert: lieblingsUebungen(r)[0].name, zusatz: '+1' });
+});
+
+test('Quiz: ohne Gleichstand bleibt es bei einer richtigen Antwort', () => {
+  const { state } = manuelsJahr();
+  const r = jahresRueckblick(state, 2026);
+  assert.equal(lieblingsUebungen(r).length, 1);
+  assert.equal((karteInhalt(r, 'quiz', { quizAntwort: -1 }).match(/rb-option richtig/g) ?? []).length, 1);
+});
+
+test('Daten-Seite: jedes Jahr mit Daten bleibt erreichbar — auch nach der Saison', () => {
+  // Fund aus dem externen Review: Ab Februar war das Vorjahr weg.
+  const { state, a } = manuelsJahr();
+  assert.deepEqual(rueckblickJahre(state), [2026, 2025]);
+  const sommer = datenHtml(state, '2027-07-01');
+  assert.match(sommer, /data-jahr="2026"/, 'im nächsten Sommer noch da');
+  kraft(state, '2027-03-01', [{ akt: a.bank, saetze: [[80, 8]] }]);
+  kraft(state, '2024-05-01', [{ akt: a.bank, saetze: [[50, 8]] }], { abgeschlossen: false });
+  assert.deepEqual(rueckblickJahre(state), [2027, 2026, 2025], 'neuestes zuerst, nur wertbare Einheiten');
+  const html = datenHtml(state, '2027-07-01');
+  assert.deepEqual([...html.matchAll(/data-jahr="(\d+)"/g)].map(m => m[1]), ['2027', '2026', '2025']);
+  assert.match(html, /Rückblick 2027 \(bis heute\)/, 'laufendes Jahr ist noch nicht vorbei');
+  assert.doesNotMatch(datenHtml(state, '2027-12-03'), /bis heute/, 'im Dezember ist es „das Jahr"');
+});
+
+test('Teilen-Bild: passeText verkleinert erst, kürzt dann — nach gemessener Breite', () => {
+  // Attrappe: jedes Zeichen ist 0,6 × Schriftgröße breit, „W" doppelt so breit.
+  const x = { font: '', measureText(t) {
+    const g = Number(this.font.match(/(\d+)px/)[1]);
+    return { width: [...t].reduce((s, z) => s + (z === 'W' ? 1.2 : 0.6) * g, 0) };
+  } };
+  const opt = { gewicht: 600, groesse: 14, minGroesse: 11, familie: 'Sora' };
+  assert.equal(passeText(x, 'Latzug', 100, opt), 'Latzug');
+  assert.match(x.font, /14px/, 'passt: volle Größe');
+  assert.equal(passeText(x, 'abcdefghijklm', 100, opt), 'abcdefghijklm', '13 Zeichen: 109px bei 14 → passt bei 12');
+  assert.match(x.font, /12px/);
+  const lang = passeText(x, 'Nackenheben mit gestreckten Armen', 100, opt);
+  assert.match(x.font, /11px/, 'erst bis zur Mindestgröße verkleinert');
+  assert.ok(lang.endsWith('…') && !/\s…$/.test(lang), lang);
+  assert.ok(x.measureText(lang).width <= 100);
+  assert.equal(passeText(x, 'abcdefghijklm uvwxyz', 100, opt), 'abcdefghijklm…', 'kein Leerzeichen vor …');
+  // Ein geschütztes Ende bleibt stehen, gekürzt wird nur davor.
+  const mitEnde = passeText(x, 'Nackenheben mit gestreckten Armen', 100, { ...opt, ende: ' +2' });
+  assert.ok(mitEnde.endsWith('… +2'), mitEnde);
+  assert.ok(x.measureText(mitEnde).width <= 100);
+  assert.equal(passeText(x, 'Latzug', 100, { ...opt, ende: ' +2' }), 'Latzug +2');
+  // Breite zählt, nicht Zeichen: gleich viele „W" passen schlechter als „i".
+  assert.equal(passeText(x, 'iiiiiiiiiiiiii', 100, opt), 'iiiiiiiiiiiiii');
+  assert.ok(passeText(x, 'WWWWWWWWWWWWWW', 100, opt).endsWith('…'));
+});
+
+test('Lieblingsübungen: Gleichstand mit mehr als drei — keine geht verloren', () => {
+  // Fund aus dem zweiten Review: Die Liste hörte nach drei auf, auch auf
+  // Karte und Teilen-Bild. Mit festem Plan sind fünf gleich häufige normal.
+  const { state } = welt();
+  const namen = ['Ruder', 'Dips', 'Kniebeuge', 'Klimmzug', 'Schulterdrücken'];
+  const akt = namen.map(name => addAktivitaet(state, { name, kategorie: 'kraft', messwerte: ['gewicht', 'wdh'] }));
+  for (const tag of ['2026-03-02', '2026-03-04']) kraft(state, tag, akt.map(a => ({ akt: a, saetze: [[40, 8]] })));
+  const r = jahresRueckblick(state, 2026);
+  assert.equal(lieblingsUebungen(r).length, 5, 'alle fünf');
+  assert.equal(quizOptionen(r).length, 3, 'das Quiz bietet trotzdem drei an');
+  const quiz = karteInhalt(r, 'quiz', { quizAntwort: 0 });
+  assert.match(quiz, /Richtig!/);
+  assert.equal((quiz.match(/rb-option richtig/g) ?? []).length, 3);
+  assert.match(quiz, /und 2 weitere – je 2 Mal/);
+  assert.match(karteInhalt(r, 'lieblingsuebung'), /und 2 weitere/);
+  assert.equal(rueckblickTeilenDaten(r).zeilen.find(z => z.label === 'Lieblingsübung').zusatz, '+4');
+});
+
+test('Quiz: wertet über die ID aus — gleichnamige Übungen verwechselt es nicht', () => {
+  // Fund aus dem zweiten Review: Die Bibliothek erzwingt keine eindeutigen
+  // Namen. Ein zweites „Bankdrücken" (seltener gemacht) war „richtig".
+  const { state, a } = welt();
+  const zweite = addAktivitaet(state, { name: 'Bankdrücken', kategorie: 'kraft', messwerte: ['gewicht', 'wdh'] });
+  for (const tag of ['2026-03-02', '2026-03-04', '2026-03-06']) kraft(state, tag, [{ akt: a.bank, saetze: [[80, 8]] }]);
+  kraft(state, '2026-03-02', [{ akt: zweite, saetze: [[30, 8]] }, { akt: a.curls, saetze: [[15, 10]] }]);
+  const r = jahresRueckblick(state, 2026);
+  const optionen = quizOptionen(r);
+  const iFalsch = optionen.findIndex(u => u.id === zweite.id);
+  const iRichtig = optionen.findIndex(u => u.id === a.bank.id);
+  assert.ok(iFalsch >= 0 && iRichtig >= 0 && iFalsch !== iRichtig);
+  const html = karteInhalt(r, 'quiz', { quizAntwort: iFalsch });
+  assert.doesNotMatch(html, /Richtig!/);
+  assert.equal((html.match(/rb-option richtig/g) ?? []).length, 1, 'nur das echte Bankdrücken');
+  assert.match(karteInhalt(r, 'quiz', { quizAntwort: iRichtig }), /Richtig!/);
+});
+
+test('Teilen-Bild: Zahlen hinter langen Namen sind geschützt (zusatz)', () => {
+  // Ohne „zusatz" kürzte das Bild bei „Nackenheben mit gestreckten Armen +12,5 kg"
+  // ausgerechnet die Zahl weg.
+  const { state } = manuelsJahr();
+  const r = jahresRueckblick(state, 2026);
+  const z = rueckblickTeilenDaten(r).zeilen.find(zl => zl.label === 'Größter Zuwachs');
+  assert.equal(z.wert, r.zuwachs.name);
+  assert.match(z.zusatz, /^\+[\d,]+ kg$/);
 });
