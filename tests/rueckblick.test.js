@@ -172,7 +172,7 @@ test('Rückblick: Lieblingsübung zählt, was wirklich gemacht wurde', () => {
   assert.equal(n['Bizeps-Curls'], 8);
   assert.equal(n['Bankdrücken'], 5, 'am 16.06. auf KH-Bank ausgewichen, am 04.11. nicht abgehakt');
   assert.equal(n['KH-Bank'], 1);
-  assert.equal(n['Laufband'], 1, 'Cardio in der Kraft-Einheit zählt mit');
+  assert.equal(n['Laufband'], undefined, 'Cardio ist keine Lieblingsübung');
   assert.equal(n['Radtour'], undefined, 'Touren sind keine Übungen');
 });
 
@@ -480,4 +480,35 @@ test('Overlay blendet nur beim Öffnen ein, nicht bei jedem Blättern', async ()
   const basis = css.match(/\.rb-overlay\{[^}]*\}/)[0];
   assert.doesNotMatch(basis, /animation/, 'keine Animation an .rb-overlay selbst');
   assert.match(css, /\.rb-overlay\.ein\{[^}]*animation:rbEin/);
+});
+
+test('Active Rest: zählt als aktiver Tag, aber nicht als Krafteinheit — Laufband ist keine Lieblingsübung', () => {
+  // Gemeldet mit dem echten Jahr: 169 aktive Tage = 169 Krafteinheiten, weil
+  // 61 Active-Rest-Tage (nur Laufband/Fahrrad im Kraft-Modul) mitzählten.
+  // Lieblingsübung war „Laufband" (145×) — das Aufwärmen.
+  const { state, a } = welt();
+  const rad = addAktivitaet(state, { name: 'Fahrrad', kategorie: 'sonstiges', messwerte: ['dauer'] });
+  for (const tag of ['2026-03-02', '2026-03-04']) {
+    kraft(state, tag, [{ akt: a.lauf, saetze: [[null, 600]] }, { akt: a.bank, saetze: [[80, 8]] }]);
+  }
+  for (const tag of ['2026-03-03', '2026-03-05', '2026-03-07']) {
+    kraft(state, tag, [{ akt: a.lauf, saetze: [[null, 1800]] }, { akt: rad, saetze: [[null, 1200]] }]);
+  }
+  tour(state, '2026-03-07', a.rad, 'rad', { distanz: 30000 });
+  const r = jahresRueckblick(state, 2026);
+  assert.equal(r.aktiveTage, 5, 'Active Rest ist ein aktiver Tag');
+  assert.equal(r.kraftEinheiten, 2);
+  assert.equal(r.activeRest, 3);
+  assert.deepEqual(r.topUebungen.map(u => u.name), ['Bankdrücken'], 'Laufband (5×) und Fahrrad zählen nicht');
+  assert.match(karteInhalt(r, 'tage'), /2 Krafteinheiten, 3 Active-Rest-Tage und 1 Tour\./);
+  assert.equal(rueckblickTeilenDaten(r).kacheln.find(k => k.label === 'Krafteinheiten').wert, '2');
+  assert.notEqual(r.typ, 'ausdauer', 'wer Kraft macht, ist kein Ausdauer-Typ');
+
+  // Nur Active Rest im ganzen Jahr: kein Eisenbieger, keine Rekord-Karte.
+  const nur = welt();
+  kraft(nur.state, '2026-03-03', [{ akt: nur.a.lauf, saetze: [[null, 1800]] }]);
+  const r2 = jahresRueckblick(nur.state, 2026);
+  assert.deepEqual([r2.kraftEinheiten, r2.activeRest, r2.typ], [0, 1, 'ausdauer']);
+  assert.ok(!rueckblickKarten(r2).includes('rekorde'));
+  assert.ok(!rueckblickKarten(r2).includes('quiz'));
 });
