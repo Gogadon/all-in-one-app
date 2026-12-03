@@ -160,13 +160,22 @@ export function jahresRueckblick(state, jahr) {
   // Tag liegen. Ein Gewichts-Rekord schlägt einen Wdh-Rekord.
   const rekordProTag = new Map();   // 'datum|id' → 'gewicht' | 'wdh'
 
+  // Krafteinheit = mindestens eine echte Kraftübung. Einheiten im Kraft-Modul
+  // nur mit Laufband, Fahrrad & Co. sind Active Rest und zählen extra —
+  // sonst hieße jeder Laufband-Tag „Krafteinheit".
+  let kraftEinheiten = 0, activeRest = 0;
+
   for (const s of kraft) {
     volumenProMonat[Number(s.datum.slice(5, 7)) - 1] += sessionVolumenErledigt(s);
     // uebungenDerSession: jede Übung einmal, mit allen Sätzen des Tages.
-    for (const { ident: id, aktivitaet: akt, eintraege } of uebungenDerSession(state, s)) {
-      if (!eintraege.length || (akt.kategorie !== 'kraft' && akt.kategorie !== 'sonstiges')) continue;
-      anzahl.set(id, (anzahl.get(id) ?? 0) + 1);
+    const uebungen = uebungenDerSession(state, s).filter(u => u.eintraege.length);
+    if (uebungen.some(u => u.aktivitaet.kategorie === 'kraft')) kraftEinheiten++;
+    else if (uebungen.length) activeRest++;
+    for (const { ident: id, aktivitaet: akt, eintraege } of uebungen) {
+      // Lieblingsübung und Quiz: nur Kraftübungen. Das Laufband zum Aufwärmen
+      // wäre sonst jedes Jahr die „Lieblingsübung".
       if (akt.kategorie !== 'kraft') continue;
+      anzahl.set(id, (anzahl.get(id) ?? 0) + 1);
 
       const arbeit = eintraege.filter(e =>
         !hatFlag(e, 'aufwaermsatz') && typeof e.messwerte?.gewicht === 'number');
@@ -230,7 +239,8 @@ export function jahresRueckblick(state, jahr) {
     datenAb: tage[0] ?? null,
     aktiveTage: u.aktiveTage,
     aktivitaeten: u.aktivitaeten,
-    kraftEinheiten: kraftModul?.anzahl ?? 0,
+    kraftEinheiten,
+    activeRest,
     volumen: kraftModul?.kennzahlen.volumen ?? 0,
     topUebungen,
     zuwachs,
@@ -241,6 +251,6 @@ export function jahresRueckblick(state, jahr) {
     touren,
     koerper,
     typ: trainingsTyp({ laengstePause: pause, aktiveTageNachPause: nachPause,
-      rekorde, laengsteSerie, aktiveModule, kraftEinheiten: kraft.length }),
+      rekorde, laengsteSerie, aktiveModule, kraftEinheiten }),
   };
 }

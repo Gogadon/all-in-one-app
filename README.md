@@ -388,6 +388,13 @@ anderswo in der App:
 - „trainiert“: `identVon`. Wer auf die Alternative ausgewichen ist, hat die
   Alternative trainiert.
 
+**Bewusste Ausnahme – Krafteinheiten:** Das Dashboard zählt jede Einheit im
+Kraft-Modul. Der Rückblick zählt nur Einheiten mit mindestens einer Übung der
+Kategorie `kraft`. Einheiten nur mit Laufband, Fahrrad & Co. (`sonstiges`)
+sind **Active Rest**, eigene Zahl `activeRest`. Sie zählen als aktiver Tag,
+aber nicht als Krafteinheit. Auch Lieblingsübung und Quiz zählen nur
+Kraftübungen, sonst wäre das Aufwärm-Laufband jedes Jahr die Lieblingsübung.
+
 Ein Test vergleicht den Rückblick ausdrücklich mit Dashboard und Teilen-Karte.
 Wer hier eigene Zählweisen einbaut, bekommt einen Rückblick, der etwas anderes
 behauptet als der Rest der App.
@@ -594,7 +601,7 @@ sogar: Die Kachel sagte „2 Wanderungen", die Zeile darunter „2 Touren".)
 
 ## Tests
 
-368 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
+369 Tests, alle ohne Browser lauffähig, ohne eine einzige Abhängigkeit:
 
 ```
 npm test

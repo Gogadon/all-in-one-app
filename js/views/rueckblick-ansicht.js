@@ -94,11 +94,12 @@ export function karteInhalt(r, typ, { quizAntwort = null } = {}) {
     case 'tage': {
       const teile = [];
       if (r.kraftEinheiten) teile.push(zaehl(r.kraftEinheiten, 'Krafteinheit', 'Krafteinheiten'));
+      if (r.activeRest) teile.push(zaehl(r.activeRest, 'Active-Rest-Tag', 'Active-Rest-Tage'));
       const touren = r.touren.reduce((n, t) => n + t.anzahl, 0);
       if (touren) teile.push(zaehl(touren, 'Tour', 'Touren'));
       return `<div class="rb-kicker">Du warst aktiv an</div>
         <div class="rb-zahl">${formatZahl(r.aktiveTage, 0)}<span class="rb-einheit">${r.aktiveTage === 1 ? 'Tag' : 'Tagen'}</span></div>
-        <div class="rb-sub">${teile.length ? esc(teile.join(' und ')) + '.' : ''} Jede einzelne hat sich gelohnt.</div>`;
+        <div class="rb-sub">${teile.length ? esc(aufzaehlung(teile)) + '.' : ''} Jede einzelne hat sich gelohnt.</div>`;
     }
     case 'volumen':
       return `<div class="rb-kicker">Gesamtgewicht bewegt</div>
