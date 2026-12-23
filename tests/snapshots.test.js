@@ -213,7 +213,7 @@ test('Export-Erinnerung: auch ohne Sessions gibt es etwas zu verlieren', () => {
   assert.equal(hatSchuetzenswerteDaten(leererZustand()), false);
 
   // Jede von Hand gepflegte Liste zählt für sich allein.
-  for (const liste of ['bibliothek', 'sessions', 'termine', 'ausfallTage', 'koerper', 'challenges']) {
+  for (const liste of ['bibliothek', 'sessions', 'termine', 'ausfallTage', 'pausen', 'koerper', 'challenges']) {
     const s = leererZustand();
     s[liste].push({ id: 'x' });
     assert.equal(hatSchuetzenswerteDaten(s), true, `${liste} zählt`);

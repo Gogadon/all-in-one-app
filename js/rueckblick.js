@@ -18,10 +18,11 @@
 // ============================================================
 
 import {
-  istWertbareTour, wochenStart, tageZwischen, findeAktivitaet, hatFlag,
+  heuteIso, istWertbareTour, wochenStart, tageZwischen, findeAktivitaet, hatFlag,
 } from './core/model.js';
 import { verlauf as koerperVerlauf } from './core/koerper.js';
 import { uebungenDerSession, eintragPR, sessionVolumenErledigt } from './modules/kraft.js';
+import { laengsteStreakImJahr } from './core/streak.js';
 import { zeitraumUebersicht } from './dashboard.js';
 
 export const MONATSNAMEN = Object.freeze(['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
@@ -101,10 +102,10 @@ const COMEBACK_DANACH_TAGE = 3;
 const REKORDJAEGER_AB = 12;
 const KONSTANTE_AB_WOCHEN = 8;
 
-export function trainingsTyp({ laengstePause, aktiveTageNachPause, rekorde, laengsteSerie, aktiveModule, kraftEinheiten = 1 }) {
+export function trainingsTyp({ laengstePause, aktiveTageNachPause, rekorde, wochenSerie, aktiveModule, kraftEinheiten = 1 }) {
   if (laengstePause >= COMEBACK_PAUSE_TAGE && aktiveTageNachPause >= COMEBACK_DANACH_TAGE) return 'comeback';
   if (rekorde >= REKORDJAEGER_AB) return 'rekordjaeger';
-  if (laengsteSerie >= KONSTANTE_AB_WOCHEN) return 'konstante';
+  if (wochenSerie >= KONSTANTE_AB_WOCHEN) return 'konstante';
   if (aktiveModule >= 2) return 'allrounder';
   // „Eisenbieger" nur, wer überhaupt Gewichte bewegt hat.
   return kraftEinheiten > 0 ? 'eisen' : 'ausdauer';
@@ -141,7 +142,7 @@ function laengstePauseVon(tage) {
  * Felder, für die es keine Daten gibt, sind null (bzw. leer) — die Ansicht
  * lässt die zugehörige Karte dann einfach weg.
  */
-export function jahresRueckblick(state, jahr) {
+export function jahresRueckblick(state, jahr, heute = heuteIso()) {
   const u = zeitraumUebersicht(state, 'jahr', `${jahr}-06-15`);
   const { von, bis } = u;
 
@@ -229,7 +230,7 @@ export function jahresRueckblick(state, jahr) {
     : null;
 
   const kraftModul = u.module.find(m => m.modul === 'kraft');
-  const laengsteSerie = laengsteWochenSerie(tage);
+  const laengsteSerie = laengsteStreakImJahr(state, jahr, heute);   // Tage
   const { pause, nachPause } = laengstePauseVon(tage);
   const rekorde = rekordeGewicht + rekordeWdh;
   const aktiveModule = u.module.filter(m => m.anzahl >= 3).length;
@@ -251,6 +252,6 @@ export function jahresRueckblick(state, jahr) {
     touren,
     koerper,
     typ: trainingsTyp({ laengstePause: pause, aktiveTageNachPause: nachPause,
-      rekorde, laengsteSerie, aktiveModule, kraftEinheiten }),
+      rekorde, wochenSerie: laengsteWochenSerie(tage), aktiveModule, kraftEinheiten }),
   };
 }

@@ -13,7 +13,8 @@
 
 import { esc } from '../ui/components.js';
 import { formatZahl, formatWert } from '../core/metrics.js';
-import { istWertbareTour, sessionWert } from '../core/model.js';
+import { istWertbareTour, sessionWert, heuteIso, pausenImZeitraum, PAUSEN_TYPEN } from '../core/model.js';
+import { aktuelleStreak, istTagAbgeschlossen } from '../core/streak.js';
 import { findeEinheit } from '../core/plan.js';
 import { sessionVolumenErledigt } from '../modules/kraft.js';
 import { wochenStreifen, monatsGitter, tagDetail } from '../kalender.js';
@@ -31,20 +32,60 @@ export function kalPunkte(module, geplant = [], ausfall = null) {
     + geplant.map(m => `<span class="punkt umriss ${m}"></span>`).join('');
 }
 
+/** Anzeigenamen der Pausen-Arten — die eine Stelle dafür. */
+export const PAUSEN_LABEL = Object.freeze({
+  urlaub: 'Urlaub', studio: 'Studio geschlossen', pause: 'Trainingspause',
+});
+
+/** Klassen und Vorlesetext eines Kalendertags. Pausen tönen die Tageszahl. */
+function tagAttribute(t, basis) {
+  const klasse = [basis, t.imMonat ? '' : 'aus', t.istHeute ? 'heute' : '', t.istZukunft ? 'zukunft' : '',
+    t.pause ? `pause ${t.pause}` : ''].filter(Boolean).join(' ');
+  const text = t.pause ? ` title="${PAUSEN_LABEL[t.pause]}" aria-label="${t.tag}., ${PAUSEN_LABEL[t.pause]}"` : '';
+  return `class="${klasse}"${text}`;
+}
+
+/** „24.12." bzw. „21.12.2026 – 10.01.2027": das Jahr nur, wenn es wechselt. */
+export function pausenZeitraum({ von, bis }) {
+  const kurz = (iso, mitJahr) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${mitJahr ? iso.slice(0, 4) : ''}`;
+  if (von === bis) return kurz(von, false);
+  const jahr = von.slice(0, 4) !== bis.slice(0, 4);
+  return `${kurz(von, jahr)} – ${kurz(bis, jahr)}`;
+}
+
+/** Die laufende Streak als Zeile über dem Wochen-Streifen. */
+export function streakHtml(state, heute = heuteIso()) {
+  const s = aktuelleStreak(state, heute);
+  const { pause, ausfall, sessions } = tagDetail(state, heute, heute);
+  const grund = pause ? PAUSEN_LABEL[pause.typ] : ausfall ? 'Krank' : '';
+  const begonnen = sessions.some(x => !x.abgeschlossen && !x.uebersprungen);
+  const text = {
+    training: 'Heute trainiert ✓',
+    rest: s.tage > 0 ? 'Heute Restday, zählt mit' : 'Heute Restday',
+    pause: `Eingefroren · ${grund}`,
+    offen: begonnen ? 'Einheit noch abschließen'
+      : s.tage > 0 ? 'Heute noch offen' : 'Dein nächstes Training startet sie',
+  }[s.heute];
+  return `<div class="karte streak-zeile ${s.heute === 'pause' ? 'eis' : ''}">
+      <span class="sz-ico" aria-hidden="true">${s.heute === 'pause' ? '❄️' : '🔥'}</span>
+      <span class="sz-zahl"><b class="num">${s.tage}</b> ${s.tage === 1 ? 'Tag' : 'Tage'} Streak</span>
+      <span class="sz-status dim">${esc(text)}</span>
+    </div>`;
+}
+
 /** Ebene 1: der Wochen-Streifen fürs Dashboard. Jeder Tag → Tages-Sheet,
  *  der Pfeil rechts → Monats-Overlay. */
 export function kalenderStreifenHtml(state) {
   const { tage } = wochenStreifen(state);
   const zellen = tage.map(t => {
-    const klasse = ['kal-tag', t.istHeute ? 'heute' : '', t.istZukunft ? 'zukunft' : '']
-      .filter(Boolean).join(' ');
-    return `<button class="${klasse}" data-action="tag.auf" data-iso="${t.iso}">
+    return `<button ${tagAttribute(t, 'kal-tag')} data-action="tag.auf" data-iso="${t.iso}">
       <span class="kal-wt">${t.kurz}</span>
       <span class="kal-num">${t.tag}</span>
       <span class="kal-dots">${kalPunkte(t.module, t.geplant, t.ausfall)}</span>
     </button>`;
   }).join('');
   return `<p class="sheet-abschnitt zwischen">Kalender</p>
+    ${streakHtml(state)}
     <div class="karte kal-streifen">
       <div class="kal-woche">${zellen}</div>
       <button class="kal-chevron-btn" data-action="kalender.auf" aria-label="Monatskalender öffnen">
@@ -59,11 +100,7 @@ export function kalenderMonatHtml(state, anker) {
   const kopfTage = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
     .map(d => `<span class="kal-wt">${d}</span>`).join('');
   const zellen = g.wochen.flat().map(t => {
-    const klasse = ['kal-zelle',
-      t.imMonat ? '' : 'aus',
-      t.istHeute ? 'heute' : '',
-      t.istZukunft ? 'zukunft' : ''].filter(Boolean).join(' ');
-    return `<button class="${klasse}" data-action="tag.auf" data-iso="${t.iso}">
+    return `<button ${tagAttribute(t, 'kal-zelle')} data-action="tag.auf" data-iso="${t.iso}">
       <span class="kal-num">${t.tag}</span>
       <span class="kal-dots">${kalPunkte(t.module, t.geplant, t.ausfall)}</span>
     </button>`;
@@ -74,7 +111,20 @@ export function kalenderMonatHtml(state, anker) {
       <button class="kal-pfeil" data-action="kalender.vor" aria-label="Nächster Monat"><span class="kal-pfeil-ico"></span></button>
     </div>
     <div class="kal-kopf-tage">${kopfTage}</div>
-    <div class="kal-gitter">${zellen}</div>`;
+    <div class="kal-gitter">${zellen}</div>
+    ${monatsPausenHtml(pausenImZeitraum(state, g.von, g.bis))}`;
+}
+
+/** Pausen des Monats — Legende der Farben und Einstieg zum Bearbeiten in einem. */
+function monatsPausenHtml(pausen) {
+  const zeilen = pausen.map(p => `<button class="karte pause-zeile" data-action="pause.bearbeiten" data-id="${p.id}">
+      <span class="pz-farbe ${p.typ}" aria-hidden="true"></span>
+      <span class="pz-text"><strong>${PAUSEN_LABEL[p.typ]}</strong><small class="dim">${pausenZeitraum(p)}${p.notiz ? ` · ${esc(p.notiz)}` : ''}</small></span>
+      <span class="kal-chevron" aria-hidden="true"></span>
+    </button>`).join('');
+  return `<p class="sheet-abschnitt zwischen">Urlaub &amp; Pausen</p>
+    ${zeilen}
+    <button class="knopf geist voll" data-action="pause.neu">+ Pause eintragen</button>`;
 }
 
 // ---- Ebene 3: Tages-Sheet ----------------------------------
@@ -164,11 +214,47 @@ function ausfallHtml(ausfall, iso, krankBis) {
 }
 
 /**
+ * Pausen-Abschnitt: die Pause des Tages, das Formular oder der Knopf dorthin.
+ * `form` = { id?, von, bis, typ, notiz }, solange eingetragen/bearbeitet wird.
+ */
+function pauseHtml(pause, form, iso) {
+  const kopf = '<p class="sheet-abschnitt zwischen">Pause</p>';
+  if (form) {
+    const chips = PAUSEN_TYPEN.map(t => `<button class="chip ${form.typ === t ? 'aktiv' : ''}"
+      data-action="pause.typ" data-typ="${t}" aria-pressed="${form.typ === t}">${PAUSEN_LABEL[t]}</button>`).join('');
+    return `${kopf}<div class="karte pause-form">
+      <div class="chip-zeile">${chips}</div>
+      <div class="pf-daten">
+        <label>Von<input type="date" value="${esc(form.von)}" data-change="pause.feld" data-f="von"></label>
+        <label>Bis<input type="date" value="${esc(form.bis)}" data-change="pause.feld" data-f="bis"></label>
+      </div>
+      <input class="pf-notiz" type="text" value="${esc(form.notiz)}" data-change="pause.feld" data-f="notiz" placeholder="Notiz (optional)" aria-label="Notiz">
+      <div class="knopf-zeile">
+        <button class="knopf primaer" data-action="pause.speichern">Speichern</button>
+        <button class="knopf" data-action="pause.abbrechen">Abbrechen</button>
+      </div>
+    </div>`;
+  }
+  if (pause) {
+    return `${kopf}<div class="karte pause-karte">
+      <div class="pz-text"><strong><span class="pz-farbe ${pause.typ}" aria-hidden="true"></span>${PAUSEN_LABEL[pause.typ]}</strong>
+        <small class="dim">${pausenZeitraum(pause)}${pause.notiz ? ` · ${esc(pause.notiz)}` : ''}</small></div>
+      <div class="knopf-zeile">
+        <button class="knopf klein" data-action="pause.bearbeiten" data-id="${pause.id}">Bearbeiten</button>
+        <button class="knopf klein gefahr" data-action="pause.weg" data-id="${pause.id}">Löschen</button>
+      </div>
+    </div>`;
+  }
+  return `${kopf}<button class="knopf geist voll" data-action="pause.neu" data-iso="${iso}">Urlaub oder Pause eintragen</button>`;
+}
+
+/**
  * Der ganze Inhalt des Tages-Sheets für einen Tag.
  * `offen` sind die IDs der aufgeklappten Session-Zeilen, `krankBis` das
- * optionale Enddatum im Krankmelde-Feld — beides reiner Oberflächen-Zustand.
+ * optionale Enddatum im Krankmelde-Feld, `pauseForm` das offene Pausen-
+ * Formular — alles reiner Oberflächen-Zustand.
  */
-export function tagSheetHtml(state, iso, { offen = new Set(), krankBis = '' } = {}) {
+export function tagSheetHtml(state, iso, { offen = new Set(), krankBis = '', pauseForm = null } = {}) {
   const d = tagDetail(state, iso);
   const erledigt = d.sessions.filter(istWertbareTour);
   const planbar = d.gesicht === 'heute' || d.gesicht === 'zukunft';
@@ -194,6 +280,13 @@ export function tagSheetHtml(state, iso, { offen = new Set(), krankBis = '' } = 
   // Ausfall (krank) — für heute und vergangene Tage. In der Zukunft ergibt
   // „krank melden" keinen Sinn; das wäre eine Vorhersage, kein Protokoll.
   if (d.gesicht !== 'zukunft') koerper += ausfallHtml(d.ausfall, iso, krankBis);
+
+  koerper += pauseHtml(d.pause, pauseForm, iso);
+
+  // Verloren heißt verloren — das soll dastehen, BEVOR jemand nachträgt.
+  if (istTagAbgeschlossen(state, iso) && !d.pause && !d.ausfall) {
+    koerper += '<p class="streak-hinweis dim">Für die Streak ist dieser Tag schon abgeschlossen. Nachträge ändern sie nicht mehr.</p>';
+  }
 
   return `<div class="tag-sheet-kopf"><h3>${esc(langesDatum(iso))}</h3>${badge}</div>${koerper}`;
 }

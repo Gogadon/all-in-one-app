@@ -12,8 +12,10 @@ import {
   merkeExport, tageSeitExport, brauchtExportErinnerung, verschiebeErinnerung,
 } from './core/storage.js';
 import { formatZahl } from './core/metrics.js';
-import { heuteIso, sessionKategorien, verschiebeZeitraum,
-  neuerTermin, markiereAusfall, entferneAusfall } from './core/model.js';
+import { heuteIso, sessionKategorien, verschiebeZeitraum, naechsterTag,
+  neuerTermin, markiereAusfall, entferneAusfall,
+  speicherePause, entfernePause } from './core/model.js';
+import { schliesseTageAb, istTagAbgeschlossen } from './core/streak.js';
 import { findeEinheit } from './core/plan.js';
 import { esc, formatDatum, sheet, bestaetige, hinweis, dialogOffen } from './ui/components.js';
 import { sessionVolumenErledigt } from './modules/kraft.js';
@@ -25,7 +27,7 @@ import { routeVonZustand, routeParsen } from './route.js';
 import { installiereTastaturVerhalten } from './ui/tastatur.js';
 import { erledigteSegmentZeilen, sessionNotizHtml } from './views/session-zeilen.js';
 import { datenHtml } from './views/daten-ansicht.js';
-import { kalenderStreifenHtml, kalenderMonatHtml, tagSheetHtml } from './views/kalender-ansicht.js';
+import { kalenderStreifenHtml, kalenderMonatHtml, tagSheetHtml, PAUSEN_LABEL, pausenZeitraum } from './views/kalender-ansicht.js';
 import {
   jahresRueckblick, rueckblickJahrFuer, sollRueckblickAutomatischOeffnen,
   merkeRueckblickGesehen, hatRueckblickDaten,
@@ -59,6 +61,7 @@ let unterseite = null;   // null | 'daten' | 'kalender' — Overlay über den Ta
 let kalenderAnker = heuteIso();   // welchen Monat zeigt das Kalender-Overlay
 let tagSheetIso = null;           // welcher Tag im Tages-Sheet offen ist
 const tagDetailOffen = new Set(); // welche Sessions im Tages-Sheet aufgeklappt sind
+let pauseForm = null;             // { id?, von, bis, typ, notiz }, solange das Pausen-Formular offen ist
 let krankBis = '';                // optionales Enddatum beim Krankmelden (nur UI)
 
 // ------------------------------------------------------------
@@ -99,6 +102,7 @@ async function speichere() {
       await save(state, { erzwingen: true });
     } else {
       state = await load();
+      schliesseTageAb(state);
       render();
     }
   }
@@ -112,6 +116,7 @@ window.addEventListener('storage', async (e) => {
   if (!fremderStand()) return;
   if (dialogOffen() || sheet.istOffen()) return;
   state = await load();
+  schliesseTageAb(state);
   render();
 });
 
@@ -134,7 +139,13 @@ const aktives = () => module.nach(aktivesModul) ?? module.nach(KRAFT);
 
 
 /** Inhalt des Tages-Sheets für den gerade offenen Tag. */
-const tagSheet = () => tagSheetHtml(state, tagSheetIso, { offen: tagDetailOffen, krankBis });
+const tagSheet = () => tagSheetHtml(state, tagSheetIso, { offen: tagDetailOffen, krankBis, pauseForm });
+
+/** Tages-Sheet frisch aufmachen — ohne Reste vom vorigen Tag. */
+function oeffneTag(iso, form = null) {
+  tagSheetIso = iso; tagDetailOffen.clear(); krankBis = ''; pauseForm = form;
+  sheet.oeffne(tagSheet());
+}
 
 // ------------------------------------------------------------
 // Aktionen: App-eigene + Modul-Aktionen in einem Register
@@ -146,7 +157,7 @@ const actions = {
   'kalender.auf'() { kalenderAnker = heuteIso(); unterseite = 'kalender'; render(); mainInner.parentElement.scrollTo(0, 0); },
   'kalender.vor'() { kalenderAnker = verschiebeZeitraum('monat', kalenderAnker, +1); render(); },
   'kalender.rueck'() { kalenderAnker = verschiebeZeitraum('monat', kalenderAnker, -1); render(); },
-  'tag.auf'(d) { tagSheetIso = d.iso; tagDetailOffen.clear(); sheet.oeffne(tagSheet()); },
+  'tag.auf'(d) { oeffneTag(d.iso); },
   'tag.zeile'(d) {
     tagDetailOffen.has(d.sid) ? tagDetailOffen.delete(d.sid) : tagDetailOffen.add(d.sid);
     sheet.aktualisiere(tagSheet());
@@ -183,6 +194,67 @@ const actions = {
     render();
     sheet.aktualisiere(tagSheet());
   },
+  // ---- Urlaub & Pausen ----
+  'pause.neu'(d) {
+    const iso = d.iso ?? heuteIso();
+    const form = { von: iso, bis: iso, typ: 'urlaub', notiz: '' };
+    if (d.iso) { pauseForm = form; sheet.aktualisiere(tagSheet()); }
+    else oeffneTag(iso, form);                         // aus dem Monatskalender
+  },
+  'pause.bearbeiten'(d) {
+    const p = (state.pausen ?? []).find(x => x.id === d.id);
+    if (!p) return;
+    const form = { id: p.id, von: p.von, bis: p.bis, typ: p.typ, notiz: p.notiz ?? '' };
+    if (sheet.istOffen()) { pauseForm = form; sheet.aktualisiere(tagSheet()); }
+    else oeffneTag(p.von, form);
+  },
+  'pause.typ'(d) { if (pauseForm) { pauseForm.typ = d.typ; sheet.aktualisiere(tagSheet()); } },
+  'pause.feld'(d, el) {
+    if (!pauseForm) return;
+    pauseForm[d.f] = el.value;
+    // Liegt „Von" jetzt hinter „Bis", rutscht „Bis" mit. Direkt am Feld statt
+    // per Neuzeichnen: das würde den Tipp verschlucken, der gerade läuft.
+    if (d.f === 'von' && pauseForm.von > pauseForm.bis) {
+      pauseForm.bis = pauseForm.von;
+      const bisFeld = document.querySelector('.pause-form [data-f="bis"]');
+      if (bisFeld) bisFeld.value = pauseForm.bis;
+    }
+  },
+  'pause.abbrechen'() { pauseForm = null; sheet.aktualisiere(tagSheet()); },
+  async 'pause.speichern'() {
+    if (!pauseForm) return;
+    const alt = (state.pausen ?? []).find(p => p.id === pauseForm.id);
+    const altVon = alt?.von, altBis = alt?.bis;
+    let p;
+    try { p = speicherePause(state, pauseForm); }
+    catch (err) { await hinweis('Das geht so nicht', err.message); return; }
+    pauseForm = null;
+    tagSheetIso = p.von;                               // zeigen, was gerade eingetragen wurde
+    await ctx.save();
+    render();
+    sheet.aktualisiere(tagSheet());
+    // Kommen Tage neu dazu, die schon entschieden sind? Dann ehrlich sagen,
+    // dass sie die Streak nicht mehr retten.
+    let zuSpaet = false;
+    for (let t = p.von; t <= p.bis && istTagAbgeschlossen(state, t); t = naechsterTag(t)) {
+      if (altVon == null || t < altVon || t > altBis) { zuSpaet = true; break; }
+    }
+    if (zuSpaet) {
+      await hinweis('Pause eingetragen',
+        'Tage, die schon vorbei sind, ändern die Streak nicht mehr.');
+    }
+  },
+  async 'pause.weg'(d) {
+    const p = (state.pausen ?? []).find(x => x.id === d.id);
+    if (!p) return;
+    if (!await bestaetige({ titel: 'Pause löschen?',
+      text: `${PAUSEN_LABEL[p.typ]} (${pausenZeitraum(p)}) wird entfernt. Ab heute sind die Tage dann wieder normale Trainingstage.`,
+      jaText: 'Löschen', gefahr: true })) return;
+    entfernePause(state, d.id);
+    await ctx.save();
+    render();
+    sheet.aktualisiere(tagSheet());
+  },
   'modulOeffne'(d) { aktivesModul = d.m; tab = 'heute'; unterseite = null; render(); window.scrollTo(0, 0); },
   'verlaufSub'(d) { verlaufSub = d.s; render(); mainInner.parentElement.scrollTo(0, 0); },
 
@@ -211,6 +283,7 @@ const actions = {
       text: `Der aktuelle Stand (${state.sessions.length} Sessions) wird dabei ersetzt durch ${punkt.sessions} Sessions. Am besten vorher ein Backup exportieren.`,
       jaText: 'Wiederherstellen', gefahr: true })) return;
     state = ladeSnapshot(d.marke);
+    schliesseTageAb(state);
     await ctx.save();
     await hinweis('Wiederhergestellt ✓');
     unterseite = null; tab = 'dashboard';
@@ -226,6 +299,7 @@ const actions = {
       text: 'Letzte Chance — das lässt sich nicht rückgängig machen.',
       jaText: 'Alles löschen', gefahr: true })) return;
     state = leererZustand();
+    schliesseTageAb(state);
     loescheSnapshots();   // „alles" heißt alles — sonst bliebe der alte Stand hintenrum liegen
     unterseite = null; tab = 'dashboard';
     await ctx.save(); render();
@@ -300,6 +374,8 @@ function oeffneRueckblick(jahr) {
 // dem Nutzer zu sagen, was los ist. So gibt es stattdessen einen Hinweis.
 async function fuehreAktionAus(fn, data, el, event) {
   try {
+    // App über Mitternacht offen: erst das Gestern abschließen, dann ändern.
+    if (state) schliesseTageAb(state);
     await fn(data, el, event);
   } catch (err) {
     console.error('Aktion fehlgeschlagen:', err);
@@ -449,7 +525,7 @@ function verlaufHtml() {
  * die Datei sauber ist. Bewusst mit Datum: so weiß man, welche Einheit
  * betroffen ist, statt nur eine Anzahl zu sehen.
  */
-function befundText(verworfen, repariert, ersetzt) {
+function befundText(verworfen, repariert, ersetzt, pausenVerworfen = 0) {
   const teile = [];
   if (verworfen.length) {
     const liste = verworfen.slice(0, 3).map(v => `${v.datum} (${v.grund})`).join(', ');
@@ -465,6 +541,7 @@ function befundText(verworfen, repariert, ersetzt) {
   if (ersetzt.length) {
     teile.push(`\n\nUnbrauchbare Listen werden geleert: ${ersetzt.join(', ')}.`);
   }
+  if (pausenVerworfen) teile.push(`\n\n${pausenVerworfen} unlesbare Pause(n) werden nicht übernommen.`);
   return teile.join('');
 }
 
@@ -475,7 +552,7 @@ function importiereDatei(input) {
   leser.onload = async () => {
     try {
       // 1) Prüfen — wirft bei Müll, ersetzt aber noch nichts.
-      const { state: neu, verworfen, repariert, ersetzt } = pruefeBackup(String(leser.result));
+      const { state: neu, verworfen, repariert, ersetzt, pausenVerworfen } = pruefeBackup(String(leser.result));
 
       // 2) Fragen, mit Zahlen von beiden Seiten — UND mit dem, was dabei
       //    unter den Tisch fällt. Das stand vorher nur in der Konsole, die
@@ -487,7 +564,7 @@ function importiereDatei(input) {
         titel: 'Backup importieren?',
         text: `Der Stand auf diesem Gerät (${jetzt}) wird ersetzt durch ${dann}. `
           + 'Vorher wird automatisch ein Wiederherstellungspunkt angelegt.'
-          + befundText(verworfen, repariert, ersetzt),
+          + befundText(verworfen, repariert, ersetzt, pausenVerworfen),
         jaText: 'Importieren', gefahr: true,
       });
       if (!ok) return;
@@ -511,6 +588,7 @@ function importiereDatei(input) {
 
       // 4) Erst jetzt ersetzen.
       state = neu;
+      schliesseTageAb(state);   // ältere Backups: Streak aus dem Verlauf rechnen
       await ctx.save();
       await hinweis('Backup importiert ✓', gesichert
         ? 'Der vorherige Stand liegt als Wiederherstellungspunkt bereit.'
@@ -672,6 +750,22 @@ window.addEventListener('hashchange', () => {
   render();
 });
 
+// Aus dem Hintergrund zurück und inzwischen ist ein neuer Tag: abschließen und
+// neu zeichnen, aber nicht unter einem offenen Dialog oder Sheet weg.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !state) return;
+  if (dialogOffen() || sheet.istOffen()) return;
+  // Hat ein anderes Fenster geschrieben, zählt dessen Stand — sonst gäbe es
+  // beim Speichern eine Rückfrage, obwohl hier niemand etwas geändert hat.
+  const fremd = fremderStand();
+  if (fremd) state = await load();
+  const neuerTag = schliesseTageAb(state);
+  if (neuerTag && state.sessions.length) {
+    try { await speichere(); } catch (err) { console.warn('Streak nicht gespeichert:', err.message); }
+  }
+  if (fremd || neuerTag) render();
+});
+
 function render() {
   schreibeRoute();
   const navInhalt = navHtml();
@@ -779,6 +873,13 @@ try {
   // also im Zustand VOR allem, was heute noch passiert. Schlägt es fehl
   // (Speicher voll), läuft die App trotzdem normal weiter.
   sichereSnapshot(state);
+  // Vergangene Tage für die Streak endgültig bewerten. Ein Speicherfehler hier
+  // darf den Start nicht verhindern — beim nächsten Speichern geht es mit.
+  // Ohne Sessions wird NICHT gespeichert: Konnte load() die Daten nicht lesen,
+  // startet die App leer, und das Original soll dann unangetastet bleiben.
+  if (schliesseTageAb(state) && state.sessions.length) {
+    try { await save(state); } catch (err) { console.warn('Streak nicht gespeichert:', err.message); }
+  }
   wendeRouteAn(location.hash);   // Reload/Lesezeichen landet wieder dort, wo man war
   render();
   // Dezember/Januar: der Jahresrückblick einmal von selbst, beim ersten Start.
