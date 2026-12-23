@@ -11,7 +11,7 @@
 // Daten im localStorage des Geräts. Eine Umbenennung macht alle gespeicherten
 // Trainings unauffindbar. Der historische Name bleibt, auch wenn die App
 // inzwischen anders heißt.
-import { heuteIso, tageZwischen, naechsterTag } from './model.js';
+import { heuteIso, tageZwischen, naechsterTag, istIsoDatum, PAUSEN_TYPEN } from './model.js';
 
 export const STORAGE_KEY = 'gogadon_allinone_v1';
 export const SCHEMA_VERSION = 2;
@@ -42,6 +42,8 @@ export function leererZustand() {
     sessions: [],        // Log (Session → Segment → Eintrag)
     termine: [],         // geplante Termine (Werkzeug B) — eigene Liste, getrennt von sessions
     ausfallTage: [],     // Tage ohne Training mit Grund (krank …) — ebenfalls getrennt
+    pausen: [],          // Zeiträume: Urlaub, Studio zu, Trainingspause (siehe model.js → neuePause)
+    streak: null,        // Stand der täglichen Streak (siehe streak.js); null = noch nie gerechnet
     koerper: [],         // Körperwerte (Gewicht, KFA …) — Zustand des Körpers, kein Training
     plaene: {},          // pro Modul, z.B. plaene.kraft = { einheiten: [], position: 0 }  (Schritt 2)
     challenges: [],      // Auswertungsschicht (Etappe 4)
@@ -207,7 +209,7 @@ export function importBackup(jsonString) {
  * dabei unter den Tisch fällt. Vorher landete das nur in der Konsole, die auf
  * einem Handy niemand sieht.
  *
- * @returns {{ state: object, verworfen: Array, repariert: Array, ersetzt: string[] }}
+ * @returns {{ state: object, verworfen: Array, repariert: Array, ersetzt: string[], pausenVerworfen: number }}
  */
 export function pruefeBackup(jsonString) {
   let obj;
@@ -228,7 +230,8 @@ export function pruefeBackup(jsonString) {
   // machen.
   const ersetzt = normalisiereListen(state);
   const { verworfen, repariert } = normalisiereSessions(state);
-  return { state: migriere(state), verworfen, repariert, ersetzt };
+  const pausenVerworfen = normalisierePausen(state);
+  return { state: migriere(state), verworfen, repariert, ersetzt, pausenVerworfen };
 }
 
 // ------------------------------------------------------------
@@ -275,14 +278,6 @@ function istObjekt(x) {
   return x != null && typeof x === 'object' && !Array.isArray(x);
 }
 
-
-/** "2026-09-22" — und ein Datum, das es wirklich gibt. */
-function istIsoDatum(wert) {
-  if (typeof wert !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(wert)) return false;
-  const [j, m, t] = wert.split('-').map(Number);
-  const d = new Date(j, m - 1, t);
-  return d.getFullYear() === j && d.getMonth() === m - 1 && d.getDate() === t;
-}
 
 /**
  * Eine Session prüfen — und dabei zwei Dinge auseinanderhalten:
@@ -359,6 +354,18 @@ export function normalisiereSessions(state) {
 }
 
 /**
+ * Pausen ohne gültigen Zeitraum oder mit unbekannter Art entfernen.
+ * @returns Anzahl der verworfenen Einträge.
+ */
+export function normalisierePausen(state) {
+  if (!Array.isArray(state?.pausen)) return 0;
+  const vorher = state.pausen.length;
+  state.pausen = state.pausen.filter(p => istObjekt(p) && typeof p.id === 'string' && p.id !== ''
+    && istIsoDatum(p.von) && istIsoDatum(p.bis) && p.von <= p.bis && PAUSEN_TYPEN.includes(p.typ));
+  return vorher - state.pausen.length;
+}
+
+/**
  * Top-Level-Listen prüfen: Was den falschen Typ hat, wird durch die leere
  * Vorgabe ersetzt. Ohne das überlebt z.B. ein koerper: "kaputt" den Import
  * und fällt der App erst später auf die Füße.
@@ -367,7 +374,7 @@ export function normalisiereListen(state) {
   const ersetzt = [];
   const leer = leererZustand();
   for (const [key, vorgabe] of Object.entries(leer)) {
-    if (key === 'schema') continue;
+    if (key === 'schema' || key === 'streak') continue;   // streak prüft streak.js selbst
     const ist = state[key];
     if (ist == null) continue;                       // fehlt → migriere() ergänzt
     const sollArray = Array.isArray(vorgabe);
@@ -547,6 +554,7 @@ export function ladeSnapshot(erstelltAm) {
     throw new Error('Dieser Wiederherstellungspunkt ist beschädigt.');
   }
   normalisiereSessions(kopie);
+  normalisierePausen(kopie);
   return migriere(kopie);
 }
 
@@ -560,7 +568,7 @@ export function loescheSnapshots() {
 // ------------------------------------------------------------
 
 /** Listen, die von Hand entstehen — jede einzelne ist ein Backup wert. */
-const DATEN_LISTEN = ['bibliothek', 'sessions', 'termine', 'ausfallTage', 'koerper', 'challenges'];
+const DATEN_LISTEN = ['bibliothek', 'sessions', 'termine', 'ausfallTage', 'pausen', 'koerper', 'challenges'];
 
 /**
  * Gibt es überhaupt etwas zu verlieren?

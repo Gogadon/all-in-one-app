@@ -148,8 +148,8 @@ export function karteInhalt(r, typ, { quizAntwort = null } = {}) {
         <div class="rb-sub">${tonnen(r.staerksterMonat.volumen)} t bewegt – da warst du nicht zu bremsen.</div>`;
     case 'serie':
       return `<div class="rb-kicker">Deine längste Serie</div>
-        <div class="rb-zahl">${r.laengsteSerie}<span class="rb-einheit">Wochen</span></div>
-        <div class="rb-sub">am Stück, jede Woche mindestens ein Training.</div>`;
+        <div class="rb-zahl">${r.laengsteSerie}<span class="rb-einheit">Tage</span></div>
+        <div class="rb-sub">am Stück durchgehalten. Restdays zählen mit, Urlaub und Krankheit unterbrechen nicht.</div>`;
     case 'touren':
       return `<div class="rb-kicker">Unterwegs</div>
         <div class="rb-liste">${r.touren.map(tourZeile).join('')}</div>`;
@@ -221,7 +221,7 @@ export function rueckblickTeilenDaten(r) {
   }
   if (r.zuwachs) zeilen.push({ label: 'Größter Zuwachs', wert: r.zuwachs.name, zusatz: `+${formatZahl(r.zuwachs.plus)} kg` });
   if (r.staerksterMonat) zeilen.push({ label: 'Stärkster Monat', wert: r.staerksterMonat.name });
-  if (r.laengsteSerie >= 2) zeilen.push({ label: 'Längste Serie', wert: `${r.laengsteSerie} Wochen` });
+  if (r.laengsteSerie >= 2) zeilen.push({ label: 'Längste Serie', wert: `${r.laengsteSerie} Tage` });
   for (const t of r.touren) {
     zeilen.push({ label: modulNach(t.modul)?.label ?? t.modul,
       wert: t.modul === 'schwimmen' ? zaehl(t.bahnen, 'Bahn', 'Bahnen') : formatWert('distanz', t.distanz) });

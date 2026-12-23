@@ -63,6 +63,20 @@ export function naechsterTag(iso) {
   return d.toISOString().slice(0, 10);
 }
 
+/** Der Kalendertag vor `iso` (ISO). */
+export function vorigerTag(iso) {
+  const [y, m, t] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, t - 1)).toISOString().slice(0, 10);
+}
+
+/** "2026-09-22" — und ein Datum, das es wirklich gibt. */
+export function istIsoDatum(wert) {
+  if (typeof wert !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(wert)) return false;
+  const [j, m, t] = wert.split('-').map(Number);
+  const d = new Date(j, m - 1, t);
+  return d.getFullYear() === j && d.getMonth() === m - 1 && d.getDate() === t;
+}
+
 /** Ein ISO-Tag als UTC-Date-Objekt (Mitternacht). Ignoriert Zeitanteile. */
 export function isoZuDatum(iso) {
   const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
@@ -200,6 +214,28 @@ export const AUSFALL_TYPEN = Object.freeze(['krank']);
 export function neuerAusfallTag({ datum, typ = 'krank', notiz = '' }) {
   if (!datum) throw new Error('Ausfall-Tag braucht ein Datum.');
   return { id: neueId(), datum, typ, notiz, erstelltAm: new Date().toISOString() };
+}
+
+/**
+ * Eine Pause: ein ZEITRAUM ohne Training mit Ansage — Urlaub, geschlossenes
+ * Studio, geplante Trainingspause. Eigene Liste `state.pausen` statt einzelner
+ * `ausfallTage`, weil man einen Urlaub als Ganzes verschiebt oder löscht.
+ * Grenzen BEIDE inklusive. Wie Termine und Ausfall-Tage: nie eine Session, nie
+ * in der Statistik. Die Wirkung auf die Streak steht in streak.js.
+ */
+export const PAUSEN_TYPEN = Object.freeze(['urlaub', 'studio', 'pause']);
+
+// Länger ist fast sicher ein Tippfehler beim Jahr.
+const MAX_PAUSE_TAGE = 366;
+
+export function neuePause({ von, bis = von, typ = 'urlaub', notiz = '' }) {
+  if (!istIsoDatum(von) || !istIsoDatum(bis)) throw new Error('Eine Pause braucht ein gültiges Von- und Bis-Datum.');
+  if (!PAUSEN_TYPEN.includes(typ)) throw new Error(`Unbekannte Pausen-Art: ${typ}`);
+  if (von > bis) [von, bis] = [bis, von];
+  if (tageZwischen(von, bis) + 1 > MAX_PAUSE_TAGE) {
+    throw new Error('Eine Pause kann höchstens ein Jahr dauern. Stimmt die Jahreszahl?');
+  }
+  return { id: neueId(), von, bis, typ, notiz, erstelltAm: new Date().toISOString() };
 }
 
 /** Segment = eine Aktivität innerhalb einer Session. altOf = genutzte Alternative. */
@@ -347,6 +383,45 @@ export function entferneAusfall(state, iso) {
   const vorher = (state.ausfallTage ?? []).length;
   state.ausfallTage = (state.ausfallTage ?? []).filter(a => a.datum !== iso);
   return state.ausfallTage.length !== vorher;
+}
+
+/** Die Pause, in die dieser Tag fällt — oder null. */
+export function pauseAmTag(state, iso) {
+  return (state.pausen ?? []).find(p => p.von <= iso && iso <= p.bis) ?? null;
+}
+
+/** Pausen, die [von, bis) berühren (bis EXKLUSIV wie bei zeitraum()), älteste zuerst. */
+export function pausenImZeitraum(state, von, bis) {
+  return (state.pausen ?? [])
+    .filter(p => p.von < bis && p.bis >= von)
+    .sort((a, b) => a.von.localeCompare(b.von));
+}
+
+/**
+ * Pause anlegen (ohne `id`) oder bearbeiten (mit `id`). Wirft bei ungültigen
+ * Angaben und bei Überschneidung mit einer anderen Pause — dann bleibt alles,
+ * wie es war.
+ */
+export function speicherePause(state, { id = null, von, bis, typ, notiz }) {
+  state.pausen ??= [];
+  const bestehend = id ? state.pausen.find(p => p.id === id) : null;
+  if (id && !bestehend) throw new Error('Diese Pause gibt es nicht mehr.');
+  const neu = neuePause({ von, bis, typ, notiz });
+  if (state.pausen.some(p => p.id !== id && p.von <= neu.bis && p.bis >= neu.von)) {
+    throw new Error('In diesem Zeitraum ist schon eine andere Pause eingetragen.');
+  }
+  if (bestehend) {
+    return Object.assign(bestehend, { von: neu.von, bis: neu.bis, typ: neu.typ, notiz: neu.notiz });
+  }
+  state.pausen.push(neu);
+  return neu;
+}
+
+/** Pause löschen. @returns true, wenn etwas wegfiel. */
+export function entfernePause(state, id) {
+  const vorher = (state.pausen ?? []).length;
+  state.pausen = (state.pausen ?? []).filter(p => p.id !== id);
+  return state.pausen.length !== vorher;
 }
 
 /** Sessions, die eine bestimmte Aktivität enthalten — neueste zuerst. */

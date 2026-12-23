@@ -187,20 +187,23 @@ test('Rückblick: Zuwachs vergleicht mit dem BESTEN Gewicht, nicht dem letzten',
 
 test('Rückblick: Monat, Serie, Pause, Körpergewicht', () => {
   const { state } = manuelsJahr();
-  const r = jahresRueckblick(state, 2026);
+  state.streak = { tage: 3, bis: '2026-12-30', laengste: { 2025: 99, 2026: 23 } };
+  const r = jahresRueckblick(state, 2026, '2026-12-31');
   assert.equal(r.staerksterMonat.name, 'Juni');
-  assert.equal(r.laengsteSerie, 6, 'vier Juni-Wochen, mit den Radtouren im Juli zwei weitere');
+  assert.equal(r.laengsteSerie, 23, 'die längste TÄGLICHE Streak des Jahres, nicht die des Vorjahrs');
+  assert.match(karteInhalt(r, 'serie'), /23<span class="rb-einheit">Tage/);
+  assert.ok(rueckblickTeilenDaten(r).zeilen.some(z => z.label === 'Längste Serie' && z.wert === '23 Tage'));
   assert.equal(r.laengstePause, 43, '02.09. → 15.10.');
   assert.deepEqual(r.koerper, { von: 96.4, bis: 93.1, diff: -3.3 });
   assert.equal(r.typ, 'comeback');
 });
 
 test('Rückblick: Trainings-Typ — feste Regeln, feste Reihenfolge', () => {
-  const basis = { laengstePause: 0, aktiveTageNachPause: 0, rekorde: 0, laengsteSerie: 0, aktiveModule: 1 };
+  const basis = { laengstePause: 0, aktiveTageNachPause: 0, rekorde: 0, wochenSerie: 0, aktiveModule: 1 };
   assert.equal(trainingsTyp(basis), 'eisen');
   assert.equal(trainingsTyp({ ...basis, aktiveModule: 2 }), 'allrounder');
-  assert.equal(trainingsTyp({ ...basis, aktiveModule: 2, laengsteSerie: 8 }), 'konstante');
-  assert.equal(trainingsTyp({ ...basis, laengsteSerie: 8, rekorde: 12 }), 'rekordjaeger');
+  assert.equal(trainingsTyp({ ...basis, aktiveModule: 2, wochenSerie: 8 }), 'konstante');
+  assert.equal(trainingsTyp({ ...basis, wochenSerie: 8, rekorde: 12 }), 'rekordjaeger');
   assert.equal(trainingsTyp({ ...basis, rekorde: 12, laengstePause: 21, aktiveTageNachPause: 3 }), 'comeback');
   assert.equal(trainingsTyp({ ...basis, laengstePause: 40, aktiveTageNachPause: 2 }), 'eisen',
     'Pause ohne Rückkehr ist kein Comeback');
@@ -212,7 +215,8 @@ test('Rückblick: Trainings-Typ — feste Regeln, feste Reihenfolge', () => {
 
 test('Rückblick-Ansicht: alle Karten bei vollem Jahr, nichts undefiniert', async () => {
   const { state } = manuelsJahr();
-  const r = jahresRueckblick(state, 2026);
+  state.streak = { tage: 3, bis: '2026-12-30', laengste: { 2026: 23 } };
+  const r = jahresRueckblick(state, 2026, '2026-12-31');
   const karten = rueckblickKarten(r);
   assert.deepEqual(karten, ['intro', 'tage', 'volumen', 'quiz', 'zuwachs', 'rekorde', 'monat',
     'serie', 'touren', 'koerper', 'typ', 'outro']);
@@ -341,7 +345,7 @@ test('Trainings-Typ: wer nur Rad fährt, ist kein „Eisenbieger"', () => {
   assert.equal(r.kraftEinheiten, 0);
   assert.equal(r.typ, 'ausdauer');
   assert.match(karteInhalt(r, 'typ'), /Der Ausdauernde/);
-  assert.equal(trainingsTyp({ laengstePause: 0, aktiveTageNachPause: 0, rekorde: 0, laengsteSerie: 0,
+  assert.equal(trainingsTyp({ laengstePause: 0, aktiveTageNachPause: 0, rekorde: 0, wochenSerie: 0,
     aktiveModule: 1, kraftEinheiten: 0 }), 'ausdauer');
   // Der Allrounder verspricht keine Hantel mehr — er kann auch Rad + Schwimmen sein.
   assert.doesNotMatch(TRAININGS_TYPEN.allrounder.text, /Hantel/);

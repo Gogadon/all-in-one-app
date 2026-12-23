@@ -105,7 +105,7 @@ Alles unter `js/views/` sind Funktionen mit Argumenten, keine Funktionen mit
 Umgebung:
 
 ```js
-tagSheetHtml(state, iso, { offen, krankBis })
+tagSheetHtml(state, iso, { offen, krankBis, pauseForm })
 ```
 
 Das ist der Unterschied zwischen prüfbar und nicht prüfbar. Solange diese
@@ -125,6 +125,7 @@ genauso: Zustand rein, String raus.
 | `js/core/metrics.js` | Messwert-Registry (welche Zahlen es gibt, wie sie formatiert werden) |
 | `js/core/statistik.js` | Zeitraum-Aggregation (Woche/Monat/Jahr) für die Statistik-Ansicht |
 | `js/core/plan.js` | Trainingszyklus, Einheiten, Positionsberechnung |
+| `js/core/streak.js` | Tägliche Streak: was ein Tag zählt, vergangene Tage abschließen |
 | `js/core/library.js` | Übungs-Bibliothek |
 | `js/core/storage.js` | Speichern, Laden, Backup, Migration |
 | `js/core/koerper.js` | Körperwerte-Register + Verlauf (Gewicht, KFA …) |
@@ -251,6 +252,33 @@ Wochenzahlen ein. `typ` ist von Anfang an dabei, damit `'urlaub'` oder
 Ein Ausfall-Tag verdrängt nichts: Wer trotz Erkältung radeln war, sieht im
 Kalender beides. Am Kraft-Zyklus ändert er bewusst nichts — ein offener
 Krafttag wartet ohnehin, bis er erledigt oder übersprungen ist.
+
+### 3b-1. Pausen und die tägliche Streak
+
+`state.pausen` hält Zeiträume (`{ id, von, bis, typ, notiz, erstelltAm }`, beide
+Grenzen inklusive, `typ` = `urlaub` · `studio` · `pause`). Eigene Liste statt
+`ausfallTage`, weil man einen Urlaub als Ganzes verschiebt oder löscht. Pausen
+dürfen sich nicht überschneiden; Krankheitstage dürfen darin liegen.
+
+`js/core/streak.js` bewertet jeden Kalendertag, die erste passende Regel gilt:
+
+| Tag | Wirkung |
+|---|---|
+| mindestens eine wertbare Einheit, egal welches Modul | +1 |
+| Pause oder krank | eingefroren |
+| Restday laut Kraft-Zyklus | +1, startet aber keine neue Streak |
+| alles andere, auch „übersprungen" | zurück auf 0 |
+
+**Verloren heißt verloren.** Vergangene Tage werden genau einmal bewertet und
+in `state.streak` (`{ tage, bis, laengste }`) abgeschlossen. Nachgetragene
+Pausen, Krankmeldungen und Touren ändern die Streak nicht mehr, gelöschte aber
+auch nicht. `schliesseTageAb()` muss deshalb laufen, BEVOR sich am Zustand etwas
+ändert: `app.js` ruft es beim Start, nach jedem Import und vor jeder Aktion auf.
+
+Fehlt `state.streak` (ältere Backups), wird einmalig aus dem Verlauf gerechnet.
+Vor `plan.anker` ist die damalige Zyklus-Position nicht überliefert; dort gelten
+nach einer Einheit so viele Tage als Restdays, wie im heutigen Zyklus auf sie
+folgen. Das ist eine Näherung.
 
 ### 3c. Die Adresse spiegelt die Ansicht (Hash-Routing)
 

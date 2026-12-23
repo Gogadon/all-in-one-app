@@ -33,7 +33,7 @@
 
 import {
   heuteIso, istWertbareTour, sessionsAmTag, sortiereNeuesteZuerst,
-  naechsterTag, wochenStart, zeitraum, isoZuDatum, termineAmTag, ausfallAmTag,
+  naechsterTag, wochenStart, zeitraum, isoZuDatum, termineAmTag, ausfallAmTag, pauseAmTag,
 } from './core/model.js';
 import { zeitraumLabel } from './core/statistik.js';
 import { DASHBOARD_MODULE } from './module-registry.js';
@@ -102,6 +102,7 @@ function zelle(state, iso, { imMonat, heute }) {
     geplant,
     anzahl,
     ausfall,
+    pause: pauseAmTag(state, iso)?.typ ?? null,
   };
 }
 
@@ -157,8 +158,9 @@ export function monatsGitter(state, anker = heuteIso(), heute = heuteIso()) {
  * beides oder Planung oben steht. Bewusst ROH (inkl. offener/übersprungener
  * Sessions) — welche Zeilen wie dargestellt werden, entscheidet die UI, die die
  * Module kennt. `termine` ist die (getrennte) Planungs-Liste des Tages,
- * `ausfall` der Ausfall-Eintrag (krank o.Ä.) bzw. null.
- * @returns { iso, gesicht, sessions, termine, ausfall }
+ * `ausfall` der Ausfall-Eintrag (krank o.Ä.) bzw. null, `pause` die Pause,
+ * in die der Tag fällt, bzw. null.
+ * @returns { iso, gesicht, sessions, termine, ausfall, pause }
  */
 export function tagDetail(state, iso, heute = heuteIso()) {
   const sessions = sortiereNeuesteZuerst(sessionsAmTag(state, iso));
@@ -166,5 +168,6 @@ export function tagDetail(state, iso, heute = heuteIso()) {
   return {
     iso, gesicht: gesichtFuer(iso, heute), sessions, termine,
     ausfall: ausfallAmTag(state, iso),
+    pause: pauseAmTag(state, iso),
   };
 }
